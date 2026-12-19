@@ -43,19 +43,22 @@ export class PlayerAvatar {
     this.skinUrlFn = skinUrl ?? (() => (bloxity.authState.user ? bloxity.getSkinTextureUrl() : null))
     this.onChange = null // (avatar) after a new look is in
     this.shadows = true
+    this.unsubscribers = []
     this.set(buildDefaultCharacter())
     this.load()
     if (live) {
       let signedIn = null
-      bloxity.subscribeAuth((s) => {
-        const now = !!s.user
-        if (now !== signedIn) {
-          signedIn = now
-          this.load()
-        }
-      })
-      bloxity.onAvatarChanged(() => this.load())
-      bloxity.onProportionsChanged(() => this.applyProportions())
+      this.unsubscribers.push(
+        bloxity.subscribeAuth((s) => {
+          const now = !!s.user
+          if (now !== signedIn) {
+            signedIn = now
+            this.load()
+          }
+        }),
+        bloxity.onAvatarChanged(() => this.load()),
+        bloxity.onProportionsChanged(() => this.applyProportions()),
+      )
     }
   }
 
@@ -119,6 +122,7 @@ export class PlayerAvatar {
   }
 
   dispose() {
+    for (const off of this.unsubscribers.splice(0)) off()
     this.generation++
     disposeAnimator(this.animator)
     disposeCharacter(this.root)

@@ -266,7 +266,7 @@ net.setMatchHandlers({
   },
   onStart: (m) => {
     if (!lobby || m?.id !== lobby.id) return
-    const players = lobby.players.map((p) => ({ id: p.id, name: p.name, team: p.team, slot: p.slot }))
+    const players = lobby.players.map((p) => ({ id: p.id, name: p.name, team: p.team, slot: p.slot, look: net.parseLook(p.look) }))
     startMatch({ teamSize: lobby.teamSize, map: m.map, online: { you: lobby.you, players, private: !!lobby.private } })
   },
   onRound: (m) => view === 'match' && game.netRound(m?.n, m?.score),

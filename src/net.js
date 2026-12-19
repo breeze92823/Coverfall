@@ -344,7 +344,7 @@ document.addEventListener('visibilitychange', () => {
 
 // The roster's look string -> { e, p } (cached; malformed = null, the default character).
 const looks = new Map()
-function parseLook(raw) {
+export function parseLook(raw) {
   if (!raw || typeof raw !== 'string') return null
   if (!looks.has(raw)) {
     let v = null

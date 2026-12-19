@@ -17,7 +17,7 @@ import {
 import { fitItem, solidItem } from './items.js'
 import { inputState } from './input.js'
 import { buildMap, mirrorPoint } from './mapgen.js'
-import { Soldier } from './soldier.js'
+import { FighterAvatar } from './avatar/fighterAvatar.js'
 import { spring } from './viewmodel.js'
 import { S, SOLID } from './voxels.js'
 
@@ -249,6 +249,7 @@ export class Game {
         f.remote = true
         f.netId = p.id
         f.spawnSlot = p.slot | 0
+        f.look = p.look && typeof p.look === 'object' ? p.look : null // their Bloxity outfit
         f.tag = nameTag(f.name, p.team === this.player.team)
         this.fighters.push(f)
         this.byId.set(p.id, f)
@@ -275,7 +276,7 @@ export class Game {
       stepDist: 0, eyeH: BODY.eye, lastAttacker: null, lastHurtT: -10, deathT: 0, sprinting: false, ads: false,
       home: null, refillT: 0, kit: DEFAULT_KIT, burstLeft: 0, healT: 0,
       // Online: another real player's fighter, driven by what they send (net = their latest state).
-      remote: false, netId: '', net: null, spawnSlot: 0, tag: null,
+      remote: false, netId: '', net: null, spawnSlot: 0, tag: null, look: null,
     }
   }
 
@@ -482,14 +483,15 @@ export class Game {
     this.hud.setTimer(this.roundTime)
   }
 
-  // (Re)spawns a fighter: a fresh soldier at its spawn (blue-side point; orange mirrors it, a
-  // practice target stands at its home) with full health and kit.
+  // (Re)spawns a fighter at its spawn (blue-side point; orange mirrors it, a practice target stands
+  // at its home) with full health and kit. Its Bloxity character is built once per match (the
+  // local player wears their live look, others the look the server relayed) and stood back up here.
   spawnFighter(f, sx, sz) {
-    if (f.soldier?.gibs.length) this.corpses.push(f.soldier)
-    else f.soldier?.dispose()
-    f.soldier = new Soldier(this.scene, f.team, f.seed)
+    if (f.soldier) f.soldier.respawn()
+    else f.soldier = new FighterAvatar(this.scene, f.team, { look: f.look, live: f.isPlayer })
     f.soldier.setShadows(this.world.shadows)
     if (f.isPlayer) f.soldier.setVisible(false)
+    f.marker?.removeFromParent()
     f.marker = null
     if (!f.isPlayer && f.team === this.player.team) {
       f.marker = new Sprite(this.markerMat)
@@ -940,7 +942,7 @@ export class Game {
       this.kill(f, by, 'fall', false, 0, 0)
       return
     }
-    f.soldier.update(dt, { x: b.pos.x, y: b.pos.y, z: b.pos.z, yaw: f.yaw, pitch: f.pitch, speed: hs, grounded: b.grounded, crouched: b.crouched })
+    f.soldier.update(dt, { x: b.pos.x, y: b.pos.y, z: b.pos.z, yaw: f.yaw, pitch: f.pitch, speed: hs, vy: b.vel.y, grounded: b.grounded, crouched: b.crouched })
     if (f.team !== this.player.team) f.soldier.setReveal(f.reveal > 0)
   }
 
@@ -979,7 +981,7 @@ export class Game {
         audio.footstep(b.pos, BLOCKS[under]?.sound ?? 'concrete', false)
       }
     }
-    f.soldier.update(dt, { x: b.pos.x, y: b.pos.y, z: b.pos.z, yaw: f.yaw, pitch: f.pitch, speed: hs, grounded: b.grounded, crouched: b.crouched })
+    f.soldier.update(dt, { x: b.pos.x, y: b.pos.y, z: b.pos.z, yaw: f.yaw, pitch: f.pitch, speed: hs, vy: b.grounded ? 0 : b.vel.y, grounded: b.grounded, crouched: b.crouched })
     if (f.team !== this.player.team) f.soldier.setReveal(f.reveal > 0)
   }
 

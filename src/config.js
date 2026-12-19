@@ -176,6 +176,18 @@ export const MAX_HP = 120
 // The shared Bloxity base rig (public/avatars/player.glb) dressed with the player's equipped
 // skin, face, shirt, pants, body parts and accessories from the avatar CDN, scaled to the body.
 export const PLAYER_DIMS = { height: BODY.height }
+// Fighters in a match wear the same dressed Bloxity character (avatar/fighterAvatar.js) with a held
+// rifle and team armbands. The proportions' height is clamped here so a tall or tiny avatar can't
+// look bigger or smaller than its hitbox.
+export const FIGHTER_AVATAR = {
+  height: { min: 0.92, max: 1.08 },
+  shoulder: 0.75, // shoulder height as a fraction of the character's height (the gun pivot)
+  gun: { x: -0.13, y: -0.12, z: 0.3 }, // m from the shoulder pivot (model faces +Z, -X = its right)
+  band: { size: [0.37, 0.11, 0.48], drop: 0.22 }, // armband (m; the rig's arm is 0.33 x 0.44) and how far below the shoulder pivot
+  aim: { spine: 0.3, neck: 0.4, arms: 0.65 }, // share of the aim pitch per bone
+  crouch: { drop: 0.42, thigh: -1.15, knee: 1.7 },
+  corpse: { fadeAt: 3.2, fade: 0.8, topple: 7 }, // s, s, rad/s
+}
 // Fallback look, used only when player.glb cannot load.
 export const CHARACTER_COLORS = { skin: '#f2c79a', suit: '#2f6fd0', hair: '#4a2f1c' }
 export const MATERIAL_PBR = { PLAYER: { roughness: 0.7, metalness: 0 } }
