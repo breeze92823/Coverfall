@@ -114,22 +114,43 @@ async function endpointFor(id) {
   return { endpoint: NET.devUrl, relayRoomId: '' }
 }
 
+// The room to try first: the ?roomId= the page was opened with (Open Rooms Join / a friend invite),
+// then, after a dropped connection, the room this player was in. Gone or full = matchmaking instead.
+let preferredRoom = bloxity.launchRoomId()
+async function joinPreferred(options) {
+  const id = preferredRoom
+  preferredRoom = ''
+  if (!id) return null
+  try {
+    if (!bloxity.canResolveServer()) return await new Client(NET.devUrl).joinById(id.split('~').pop(), options)
+    const at = await bloxity.locateRoom(id)
+    if (at) return await new Client(at.endpoint).joinById(at.roomId, options)
+  } catch (err) {
+    console.info('[net] that room is gone or full; matchmaking instead', err?.message ?? err)
+  }
+  return null
+}
+
 async function connect() {
   const mine = ++epoch
   state.status = 'connecting'
   emit()
   try {
-    const { endpoint, relayRoomId } = await endpointFor(userId)
-    const client = new Client(endpoint)
-    const r = await client.joinOrCreate(NET.room, { userId, username: bloxity.displayName(), pfp: bloxity.getPfp(), look: currentLook() })
+    const options = { userId, username: bloxity.displayName(), pfp: bloxity.getPfp(), look: currentLook() }
+    let r = await joinPreferred(options)
+    if (!r && mine === epoch) {
+      const { endpoint } = await endpointFor(userId)
+      r = await new Client(endpoint).joinOrCreate(NET.room, options)
+    }
     if (mine !== epoch) {
-      r.leave()
+      r?.leave()
       return
     }
     room = r
     retryN = 0
     state.signedIn = !!userId
-    bloxity.updateRoom(relayRoomId && r.roomId ? `${relayRoomId}~${r.roomId}` : '')
+    // Bloxity's Esc menu ("In this server", invite / report) and friend invites: the bare room id.
+    bloxity.updateRoom(r.roomId || '')
     bind(r, mine)
   } catch (err) {
     if (mine !== epoch) return
@@ -239,6 +260,8 @@ function bind(r, mine) {
   r.onLeave((code) => {
     if (mine !== epoch) return
     room = null
+    if (code !== 1000 && code !== 4000) preferredRoom = r.roomId || '' // dropped: try to get back in
+    bloxity.updateRoom('')
     state.roster = []
     state.party = null
     state.invites = []

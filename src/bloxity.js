@@ -94,6 +94,7 @@ function onUser() {
   } catch {
     authState.guest = null
   }
+  if (reportedRoom) sendRoom() // the portal handshake answered: make sure it has the room
   emit(authListeners, authState)
 }
 
@@ -212,6 +213,7 @@ export function notifyFirstFrame() {
   } catch {
     // Non-fatal.
   }
+  if (reportedRoom) sendRoom()
   if (gameplayOn) send('gameplayStart')
 }
 
@@ -307,7 +309,8 @@ export async function resolveServerEndpoint(userId) {
 }
 
 // The ?roomId= the page was opened with: the game page's Open Rooms Join button (a bare Colyseus
-// room id) or a friend invite (what updateRoom() reported: "<relayRoomId>~<colyseusRoomId>").
+// room id) or a friend invite (what updateRoom() reported: the bare room id, or an older
+// "<relayRoomId>~<colyseusRoomId>").
 export function launchRoomId() {
   try {
     return new URLSearchParams(location.search).get('roomId') || ''
@@ -337,14 +340,33 @@ export async function locateRoom(id) {
   return r ? { endpoint: r.joinUrl, roomId: r.colyseusRoomId, relayRoomId: r.relayRoomId } : null
 }
 
-// Reports the room this player is in ('' = not in a joinable room), so the portal's friend invites
-// land in it.
-export function updateRoom(roomId) {
+// Reports the room this player is in ('' = not in a joinable room): the portal's Esc menu ("In this
+// server" players, invite / report) and friend invites use it. It must be the BARE Colyseus room id,
+// the same string for everyone in the room (the relay half is allocated per player, so
+// "<relay>~<room>" would differ between two players in one room and the Esc menu list stays empty).
+// The SDK can drop a report made before the portal handshake answers, so the last one is re-sent
+// when the handshake / loading end / tab return happen and every ROOM_RESEND_MS while in a room.
+const ROOM_RESEND_MS = 20_000
+let reportedRoom = ''
+let roomTimer = 0
+function sendRoom() {
   try {
-    sdk()?.game?.updateRoom?.(roomId)
+    sdk()?.game?.updateRoom?.(reportedRoom)
   } catch {
-    // Ignore.
+    // Ignore: re-sent on the next trigger.
   }
+}
+export function updateRoom(roomId) {
+  reportedRoom = typeof roomId === 'string' ? roomId : ''
+  sendRoom()
+  clearInterval(roomTimer)
+  roomTimer = reportedRoom ? setInterval(sendRoom, ROOM_RESEND_MS) : 0
+}
+export const currentRoom = () => reportedRoom
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && reportedRoom) sendRoom()
+  })
 }
 
 // --- Portal -----------------------------------------------------------
