@@ -107,6 +107,13 @@ body.playing #hud .ingame { display: block; }
 
 /* --- Aim vignette, damage numbers, low ammo ---------------------------------------------- */
 .adsvig { position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 38%, rgba(0, 0, 0, 0.55) 78%, rgba(0, 0, 0, 0.85) 100%); opacity: 0; pointer-events: none; }
+.scope { position: absolute; inset: 0; display: none; pointer-events: none;
+  background: radial-gradient(circle at center, transparent 0, transparent 40vmin, rgba(0, 0, 0, 0.5) 41vmin, #000 42.5vmin); }
+.scope.on { display: block; }
+.scope i { position: absolute; left: 50%; top: 50%; background: #000; }
+.scope .h { width: 84vmin; height: 2px; margin: -1px 0 0 -42vmin; }
+.scope .v { width: 2px; height: 84vmin; margin: -42vmin 0 0 -1px; }
+.scope .d { width: 4px; height: 4px; margin: -2px 0 0 -2px; border-radius: 50%; background: #e0242a; }
 .dmgnums { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .dmgnum { position: absolute; left: 0; top: 0; font-weight: 700; font-size: clamp(16px, 3.2vmin, 28px); color: #fff; opacity: 0; white-space: nowrap; will-change: transform, opacity; }
 .dmgnum.head { color: #ffd23f; font-size: clamp(19px, 3.8vmin, 34px); }

@@ -427,7 +427,7 @@ export const ITEMS = {
     { id: 'shotgun', name: 'Pump Shotgun', price: 300, tag: 'Best friends with walls and faces.', stats: [0.95, 0.2, 0.2],
       gun: { damage: 12, pellets: 9, headMult: 1.3, fireInterval: 0.85, auto: false, magSize: 6, reloadTime: 2.1, spreadHip: 0.075, spreadAds: 0.055, spreadPerShot: 0, range: 40, falloffStart: 7, falloffMin: 0.25, falloffSpan: 18, blockDamage: 11, recoilPitch: 0.07, adsFov: 62 } },
     { id: 'sniper', name: 'Sniper Rifle', price: 450, tag: 'See them first. Hit them once.', stats: [1, 0.12, 1],
-      gun: { damage: 92, headMult: 2, fireInterval: 1.25, auto: false, magSize: 5, reloadTime: 2.3, spreadHip: 0.06, spreadAds: 0, spreadMove: 0.06, spreadPerShot: 0, range: 220, falloffStart: 200, blockDamage: 45, recoilPitch: 0.06, adsFov: 22 } },
+      gun: { damage: 92, headMult: 2, fireInterval: 1.25, auto: false, magSize: 5, reloadTime: 2.3, spreadHip: 0.06, spreadAds: 0, spreadMove: 0.06, spreadPerShot: 0, range: 220, falloffStart: 200, blockDamage: 45, recoilPitch: 0.06, adsFov: 16, scope: true } },
     { id: 'smg', name: 'Submachine Gun', price: 350, tag: 'Hold the trigger and keep moving.', stats: [0.3, 1, 0.35],
       gun: { damage: 11, fireInterval: 0.058, magSize: 40, reloadTime: 1.5, spreadHip: 0.03, spreadAds: 0.012, spreadMove: 0.012, spreadPerShot: 0.004, range: 70, falloffStart: 14, blockDamage: 9, recoilPitch: 0.008, adsFov: 58 } },
     { id: 'grenade', name: 'Grenade Launcher', price: 900, rare: true, tag: 'Lob it over their cover.', stats: [0.9, 0.3, 0.5],

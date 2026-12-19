@@ -1037,6 +1037,8 @@ export class Game {
   playerInput(f, dt, freeze) {
     const inp = inputState
     let sens = CAMERA.lookSensitivity * this.sensitivity * (f.ads ? this.adsSensitivity : 1)
+    // A scope zooms far past the rifle's sights: slow the look to match.
+    if (f.ads && f.kit.gun.scope) sens *= f.kit.gun.adsFov / RIFLE.adsFov
     this.lookDX = inp.look.dx
     this.lookDY = inp.look.dy
     const assist = f.alive && inp.touch && this.aimAssist && f.slot === 0 && !freeze ? this.assistTarget(f) : null
@@ -2107,10 +2109,13 @@ export class Game {
       const v = f.body.vel
       const strafe = v.x * Math.cos(f.yaw) - v.z * Math.sin(f.yaw)
       this.vm.update(dt, { speed: Math.hypot(v.x, v.z), grounded: f.body.grounded, lookDX: this.lookDX, lookDY: this.lookDY, ads: f.ads, sprint: f.sprinting, strafe, vy: v.y })
-      this.vm.rig.visible = true
+      // A scoped gun hides its model once fully aimed in: the HUD scope takes over.
+      this.scoped = f.ads && !!f.kit.gun.scope && this.vm.ads > 0.85
+      this.vm.rig.visible = !this.scoped
       this.barrelSmoke(dt, f)
     } else {
       this.vm.rig.visible = false
+      this.scoped = false
       if (this.spectate && !this.spectate.alive) this.spectate = null
       const respawning = !this.practice && f.lives > 0 && this.state === 'live'
       if (respawning) this.spectate = null
@@ -2199,6 +2204,7 @@ export class Game {
     const spread = f.alive ? this.currentSpread(f) : 0
     const px = (Math.tan(spread) / Math.tan((this.camera.fov * Math.PI) / 360)) * (window.innerHeight / 2)
     this.hud.setCrosshair(4 + px, f.alive && f.slot === 0 && !f.ads && !f.sprinting)
-    this.hud.setAds(f.alive ? this.vm.ads : 0, f.alive && f.slot === 0 && f.mag > 0 && f.mag <= GUNFEEL.lowAmmo && f.reloadT <= 0)
+    this.hud.setScope?.(!!this.scoped)
+    this.hud.setAds(f.alive && !this.scoped ? this.vm.ads : 0, f.alive && f.slot === 0 && f.mag > 0 && f.mag <= GUNFEEL.lowAmmo && f.reloadT <= 0)
   }
 }

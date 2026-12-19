@@ -90,6 +90,8 @@ export function createHud(handlers) {
   const toasts = $('div', 'toasts outline')
   const vignette = $('div', 'vignette')
   const adsvig = $('div', 'adsvig')
+  const scope = $('div', 'scope', '<i class="h"></i><i class="v"></i><i class="d"></i>')
+  let lastScope = false
   const dmgnums = $('div', 'dmgnums outline')
   // Pooled damage numbers; one per target stacks while you keep hitting it.
   const nums = []
@@ -103,7 +105,7 @@ export function createHud(handlers) {
   const spectate = $('div', 'spectate outline')
   const hint = $('div', 'hint outline')
 
-  game.append(lowhp, vignette, adsvig, dmgnums, scorebar, banner, bigcount, crosshair, hitmarker, dmgdir, health, hotbar, missions, topright, toasts, spectate, hint)
+  game.append(lowhp, vignette, adsvig, scope, dmgnums, scorebar, banner, bigcount, crosshair, hitmarker, dmgdir, health, hotbar, missions, topright, toasts, spectate, hint)
 
   // --- Pause + match end (the lobby menus live in hubui.js) -----------------------------
   const pause = $('div', 'overlay dim')
@@ -308,6 +310,12 @@ export function createHud(handlers) {
       hitmarker.className = `hitmarker${head ? ' head' : ''}${kill ? ' kill' : ''}`
       hitT = kill ? 0.45 : 0.22
       hitPop = kill ? 1 : head ? 0.8 : 0.5
+    },
+    // A scoped gun fully aimed in: the black scope ring and reticle.
+    setScope(on) {
+      if (on === lastScope) return
+      lastScope = on
+      scope.classList.toggle('on', on)
     },
     // k: 0..1 aimed in (darkens the edges). low: the mag is nearly dry.
     setAds(k, low) {
