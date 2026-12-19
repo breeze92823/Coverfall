@@ -142,8 +142,11 @@ const hubUi = createHubUi({
   setFrozen: (on) => (hub.frozen = on),
   // Matches are real players only (net.js / the server's matchmaker).
   canQueue: () => net.canQueue(),
-  queue: (teamSize) => net.queue(teamSize),
+  reconnect: () => net.reconnect(),
+  queue: (sizes) => net.queue(sizes),
+  queueAdd: (teamSize) => net.queueAdd(teamSize),
   unqueue: () => net.unqueue(),
+  alert: () => audio.ui('mission'),
   // Parties: invite players on this server, accept / decline, join by code, pick sides, private match.
   myId: () => net.myId(),
   partyInvite: (id) => net.partyInvite(id),
@@ -256,6 +259,8 @@ net.start({ snapshot: () => game.snapshot(), hydrate: (doc) => game.hydrate(doc)
 let lobby = null // the server's matchFound while this player is in a match
 net.setMatchHandlers({
   onQueue: (q) => hubUi.queueStatus(q),
+  onCounts: (m) => hubUi.queueCounts(m?.counts),
+  onHint: (m) => hubUi.queueHint(m),
   onFound: (m) => {
     if (!m || !Array.isArray(m.players) || view === 'match') return
     if (view === 'shop') closeShop()

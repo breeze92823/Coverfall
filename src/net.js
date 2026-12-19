@@ -19,9 +19,11 @@ let hooks = null // { snapshot(), hydrate(doc | null), reset(), changed() }
 let room = null
 let userId = ''
 let started = false
+let authReady = false // connect() waits for Bloxity auth to settle
 let saveTimer = 0
 let retryN = 0
 let retryTimer = 0
+let droppedAt = 0 // when the SDK's own reconnect began (room dropped, seat still held), else 0
 let epoch = 0 // bumps on every (re)connect so a stale callback can't touch the new room
 const listeners = new Set()
 // Match callbacks (main.js): onQueue, onFound, onStart, onRound, onRoundEnd, onMatchEnd,
@@ -31,6 +33,7 @@ let match = {}
 const MATCH_MESSAGES = {
   queue: 'onQueue', matchFound: 'onFound', matchStart: 'onStart', round: 'onRound', roundEnd: 'onRoundEnd',
   matchEnd: 'onMatchEnd', matchCancelled: 'onCancelled', left: 'onLeft',
+  queueCounts: 'onCounts', queueHint: 'onHint',
 }
 
 export function onChange(fn) {
@@ -93,6 +96,7 @@ export function start(h) {
   }
   bloxity.subscribeAuth((auth) => {
     if (!auth.ready) return
+    authReady = true
     const id = currentUserId()
     if (!room) {
       userId = id
@@ -132,9 +136,20 @@ async function joinPreferred(options) {
 }
 
 async function connect() {
+  clearTimeout(retryTimer)
   const mine = ++epoch
   state.status = 'connecting'
   emit()
+  // Phones can leave a socket half-open (screen lock, app switch, wifi <-> cell): a join that never
+  // answers would keep the status on 'connecting' (no matches) forever. Give up and retry instead.
+  const guard = setTimeout(() => {
+    if (mine !== epoch) return
+    epoch++ // a late answer now leaves (see below)
+    console.info('[net] connect timed out, retrying')
+    state.status = 'offline'
+    emit()
+    scheduleRetry()
+  }, NET.connectTimeout)
   try {
     const options = { userId, username: bloxity.displayName(), pfp: bloxity.getPfp(), look: currentLook() }
     let r = await joinPreferred(options)
@@ -158,13 +173,41 @@ async function connect() {
     state.status = 'offline'
     emit()
     scheduleRetry()
+  } finally {
+    clearTimeout(guard)
   }
 }
 
 function scheduleRetry() {
   clearTimeout(retryTimer)
   const wait = NET.retry[Math.min(retryN++, NET.retry.length - 1)]
-  retryTimer = setTimeout(connect, wait)
+  retryTimer = setTimeout(() => {
+    if (!room) connect()
+  }, wait)
+}
+
+// Try again right now (Play pressed while offline, the tab came back, the network returned) instead
+// of waiting out the backoff, which phones stretch further by freezing timers in the background.
+// A join already under way is left alone.
+export function reconnect() {
+  if (!authReady || !canConnect()) return
+  if (room && droppedAt && Date.now() - droppedAt > NET.seatHoldMs) {
+    // Still retrying a seat the server has already given away (timers froze while the phone
+    // slept): stop the SDK's retries and join afresh.
+    const r = room
+    epoch++
+    r.reconnection.enabled = false
+    r.reconnection.maxRetries = 0
+    try {
+      r.connection?.close()
+    } catch {
+      // Already closed.
+    }
+    lost(r, true)
+  }
+  if (room || state.status === 'connecting') return
+  retryN = 0
+  connect()
 }
 
 function bind(r, mine) {
@@ -257,20 +300,48 @@ function bind(r, mine) {
   r.onStateChange(() => {
     if (!rosterTimer) rosterTimer = setTimeout(readRoster, 1000)
   })
+  // A dropped socket (phone app switch, screen lock, wifi <-> cell) first gets the SDK's own
+  // reconnect into the same seat, which the server holds for NET.seatHoldMs. Until it is back the
+  // player can't queue; tried no longer than the seat is held, so a dead seat isn't retried for a minute.
+  Object.assign(r.reconnection, NET.sdkReconnect)
+  let before = state.status
+  r.onDrop(() => {
+    if (mine !== epoch) return
+    if (droppedAt) return // a failed retry closes again: keep the first drop's time and status
+    droppedAt = Date.now()
+    before = state.status
+    console.info('[net] connection dropped, reconnecting')
+    state.status = 'connecting'
+    emit()
+  })
+  r.onReconnect(() => {
+    if (mine !== epoch) return
+    droppedAt = 0
+    state.status = before
+    console.info('[net] reconnected')
+    emit()
+  })
   r.onLeave((code) => {
     if (mine !== epoch) return
-    room = null
-    if (code !== 1000 && code !== 4000) preferredRoom = r.roomId || '' // dropped: try to get back in
-    bloxity.updateRoom('')
-    state.roster = []
-    state.party = null
-    state.invites = []
-    state.loaded = false
-    state.status = 'offline'
-    emit()
-    match.onLost?.()
-    if (code !== 1000 && code !== 4000) scheduleRetry() // 1000 = we left, 4000 = evicted by another tab
+    const dropped = code !== 1000 && code !== 4000 // 1000 = we left, 4000 = evicted by another tab
+    lost(r, dropped)
+    if (dropped) scheduleRetry()
   })
+}
+
+// The room is gone: back to offline (and, if it dropped, to that room first on the next join).
+function lost(r, dropped) {
+  room = null
+  droppedAt = 0
+  if (dropped) preferredRoom = r.roomId || ''
+  bloxity.updateRoom('')
+  state.roster = []
+  state.party = null
+  state.invites = []
+  state.loaded = false
+  state.status = 'offline'
+  emit()
+  match.onLost?.()
 }
 
 // A sign-in / sign-out after join: flush under the old identity, then tell the server.
@@ -323,7 +394,7 @@ export function setMatchHandlers(h) {
   match = h ?? {}
 }
 // Whether a match can be found right now (it needs the server: there are no bots).
-export const canQueue = () => !!room && state.status !== 'connecting'
+export const canQueue = () => !!room && !droppedAt && state.status !== 'connecting'
 // This connection's id: how the server and the other clients name this player's fighter.
 export const myId = () => room?.sessionId ?? ''
 function send(type, msg) {
@@ -333,7 +404,10 @@ function send(type, msg) {
     // Dropped: onLeave handles it.
   }
 }
-export const queue = (teamSize) => send('queue', { teamSize })
+// sizes: the team sizes to search at once, e.g. [1, 2, 3] = Quick Play (the first that fills wins).
+export const queue = (sizes) => send('queue', { teamSize: sizes })
+// Also search one more size (the hint's button), keeping the place in the other queues.
+export const queueAdd = (teamSize) => send('queueAdd', { teamSize })
 export const unqueue = () => send('unqueue', {})
 export const vote = (map) => send('vote', { map })
 export const leaveMatch = () => send('leaveMatch', {})
@@ -363,7 +437,10 @@ export const sendEvent = (e) => send('e', e)
 window.addEventListener('pagehide', flush)
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) flush()
+  else reconnect()
 })
+window.addEventListener('pageshow', reconnect)
+window.addEventListener('online', reconnect)
 
 // The roster's look string -> { e, p } (cached; malformed = null, the default character).
 const looks = new Map()
@@ -382,3 +459,6 @@ export function parseLook(raw) {
   }
   return looks.get(raw)
 }
+
+// Dev hook (dev builds only): inspect the link, e.g. __net.room.connection.close() to fake a drop.
+if (import.meta.env.DEV) window.__net = { get room() { return room }, state, reconnect, canQueue }

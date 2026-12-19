@@ -20,6 +20,8 @@ const wait = (ms) => {
   const m = Math.ceil(ms / 60000)
   return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`
 }
+// Team sizes a quick match can search (server constants.ts TEAM_SIZES).
+const ALL_SIZES = [1, 2, 3]
 const btn = (cls, html, onClick) => {
   const b = $('button', cls, html)
   b.type = 'button'
@@ -45,7 +47,9 @@ export function createHubUi(h) {
   // While searching: a step-by-step guide under the ticket (queue -> players -> map vote -> fight),
   // the two teams' slots filling up, and the mode switch.
   const guide = $('div', 'h-mmguide')
-  top.append(wallet, tip, ticket, guide)
+  // Few players online: "1 player waiting in 2v2" + a button to search that mode too.
+  const hintEl = $('div', 'h-mmhint')
+  top.append(wallet, tip, ticket, hintEl, guide)
 
   // --- Top right: fps + leaderboards + settings ---------------------------------------------------
   const tr = $('div', 'h-tr')
@@ -122,8 +126,15 @@ export function createHubUi(h) {
   }
 
   // --- State ---------------------------------------------------------------------------------------
-  const opts = { teamSize: MATCH.defaultTeamSize }
-  let mm = null // matchmaking (real players only, the server's queue): { source, teamSize, t, count, need }
+  // sizes: the modes to search at once (all three = Quick Play: the first mode that fills starts).
+  const opts = { sizes: [...ALL_SIZES] }
+  // matchmaking (real players only, the server's queue): { source, sizes, teamSize, t, count, need }
+  // teamSize / count / need: the searched mode closest to filling (the server's pick).
+  let mm = null
+  let counts = { 1: 0, 2: 0, 3: 0 } // players waiting per mode in this server room (server queueCounts)
+  let hint = null // the server's queueHint while searching: { teamSize, waiting, ready }
+  let hintKey = ''
+  let hintAlerted = false
   let pick = null // map vote: { t, total, lobby, chosen }
   let shownCoins = -1
   let missionKey = ''
@@ -193,34 +204,129 @@ export function createHubUi(h) {
     if (mm || pick) return
     click()
     if (!h.canQueue?.()) {
-      toast('Matches need the game server: reconnecting, try again in a moment')
+      h.reconnect?.()
+      toast('Connecting to the game server, try again in a moment')
       return
     }
     if (!isLeader()) {
       toast('Your party leader starts the match')
       return
     }
-    const size = net?.party?.members.length ?? 1
-    if (size > opts.teamSize) {
-      if (size > 3) toast(`A party of ${size} can only play a private match`)
-      else {
-        opts.teamSize = size
-        toast(`Mode set to ${size}v${size} to fit your party`)
-      }
-      if (size > 3) return
+    const size = partySize()
+    if (size > 3) {
+      toast(`A party of ${size} can only play a private match`)
+      return
+    }
+    let sizes = fitSizes(opts.sizes)
+    if (!sizes.length) {
+      sizes = fitSizes(ALL_SIZES)
+      opts.sizes = sizes
+      toast(`Mode set to ${modeLabel(sizes)} to fit your party`)
     }
     closeModal()
     hidePrompt()
-    mm = { source, teamSize: opts.teamSize, t: 0, count: size, need: opts.teamSize * 2 }
+    const n = sizes[0]
+    mm = { source, sizes, teamSize: n, t: 0, count: size, need: n * 2 }
+    clearHint()
     root.classList.add('searching')
-    h.queue?.(opts.teamSize)
+    h.queue?.(sizes)
     drawTicket()
+  }
+  // --- Modes (several at once) and who waits where --------------------------------------------------
+  const partySize = () => net?.party?.members.length ?? 1
+  // The modes this player's party fits (a party of 2 can't play 1v1).
+  const fitSizes = (sizes) => sizes.filter((n) => n >= partySize())
+  const isAny = (sizes) => sizes.length === fitSizes(ALL_SIZES).length
+  const modeLabel = (sizes) => (isAny(sizes) ? 'Quick Play' : sizes.map((n) => `${n}v${n}`).join(' / '))
+  // A mode chip: 0 = Any (every mode that fits); a size toggles in or out; none left = Any again.
+  function toggleSize(sizes, v) {
+    const all = fitSizes(ALL_SIZES)
+    if (v === 0) return all
+    const next = sizes.includes(v) ? sizes.filter((n) => n !== v) : [...sizes, v].sort((a, b) => a - b)
+    return fitSizes(next).length ? fitSizes(next) : all
+  }
+  // Other players waiting in mode n (while searching it, without this player's own group).
+  const othersIn = (n) => Math.max(0, (counts[n] || 0) - (mm?.sizes.includes(n) ? partySize() : 0))
+  // Mode chips with a live "players waiting" badge (Any + 1v1 / 2v2 / 3v3).
+  function modeChips(sizes, onPick, { locked = false, others = false } = {}) {
+    const row = $('div', 'modes chips', '<label>Mode</label>')
+    for (const [v, text] of [[0, 'Any'], ...ALL_SIZES.map((n) => [n, `${n}v${n}`])]) {
+      const off = locked || (v > 0 && v < partySize())
+      const on = v === 0 ? isAny(sizes) : sizes.includes(v)
+      const w = v === 0 ? 0 : others ? othersIn(v) : counts[v] || 0
+      const c = btn(`h-chip${on ? ' on' : ''}${off ? ' off' : ''}`, `${text}${w ? `<i class="qn" title="${w} waiting">${w}</i>` : ''}`, () => {
+        if (off) return
+        click()
+        onPick(toggleSize(sizes, v))
+      })
+      c.title = locked
+        ? 'Your party leader picks the mode'
+        : v > 0 && v < partySize()
+          ? `Your party has ${partySize()} players`
+          : v === 0
+            ? 'Search every mode: the first that fills starts (fastest)'
+            : `${w ? `${w} player${w > 1 ? 's' : ''} waiting. ` : ''}Search Classic ${v}v${v}${on ? ' (on)' : ''}`
+      row.appendChild(c)
+    }
+    return row
+  }
+  // The Play button names the modes it searches; the bubble above it says where players wait.
+  let playKey = ''
+  function drawPlay() {
+    const sizes = fitSizes(opts.sizes)
+    let best = 0
+    for (const n of fitSizes(ALL_SIZES)) if ((counts[n] || 0) > (counts[best] || 0)) best = n
+    const w = counts[best] || 0
+    const key = `${modeLabel(sizes)}|${best}|${w}|${sizes.includes(best)}`
+    if (key === playKey) return
+    playKey = key
+    playBtn.innerHTML = `Play<small>${modeLabel(sizes)}</small>`
+    ready.innerHTML = w
+      ? `<b>${w} player${w > 1 ? 's' : ''}</b> waiting in <b>${best}v${best}</b>!${sizes.includes(best) ? ' Press Play' : ' Pick it in +'}`
+      : 'Ready? Jump into a match!'
+    ready.classList.toggle('live', w > 0)
+  }
+  function clearHint() {
+    hint = null
+    hintKey = ''
+    hintAlerted = false
+    hintEl.innerHTML = ''
+    hintEl.className = 'h-mmhint'
+  }
+  // The server's hint: players wait in a mode this search leaves out. After hintDelay s, one that
+  // would start a match right now pops (with a sound).
+  function drawHint() {
+    const show = !!(mm && hint?.teamSize)
+    const urgent = show && hint.ready && mm.t >= MATCHMAKING.hintDelay
+    const key = show ? `${hint.teamSize}|${hint.waiting}|${hint.ready}|${urgent}|${isLeader()}` : ''
+    if (key === hintKey) return
+    hintKey = key
+    hintEl.className = `h-mmhint${urgent ? ' urgent' : ''}`
+    hintEl.innerHTML = ''
+    if (!show) return
+    if (urgent && !hintAlerted) {
+      hintAlerted = true
+      h.alert?.()
+    }
+    const n = hint.teamSize
+    const w = hint.waiting
+    const who = `<b>${w} player${w > 1 ? 's' : ''}</b> waiting in <b>${n}v${n}</b>`
+    hintEl.appendChild($('span', '', urgent ? `Still no match in your mode. ${who}: join to start right now!` : hint.ready ? `${who}: join to start right now!` : `${who}.`))
+    hintEl.appendChild(
+      isLeader()
+        ? btn(`h-btn${hint.ready ? ' green' : ''}`, hint.ready ? `Play ${n}v${n} now` : `Also search ${n}v${n}`, () => {
+            click()
+            h.queueAdd?.(n)
+          })
+        : $('small', '', 'Your party leader can switch'),
+    )
   }
   // The leader started a private match: the server answers with matchFound (or a partyError).
   function startPrivate() {
     click()
     if (!h.canQueue?.()) {
-      toast('Matches need the game server: reconnecting, try again in a moment')
+      h.reconnect?.()
+      toast('Connecting to the game server, try again in a moment')
       return
     }
     h.partyStart?.()
@@ -235,21 +341,17 @@ export function createHubUi(h) {
     guide.innerHTML = ''
     tkFill = tkTime = null
     guideKey = ''
+    clearHint()
   }
-  // Switch mode while already searching: the server moves the whole group to the other queue.
-  function switchMode(v) {
-    if (!mm || mm.teamSize === v) return
-    const size = net?.party?.members.length ?? 1
-    if (!isLeader() || size > v) return
-    click()
-    opts.teamSize = v
-    mm.teamSize = v
-    mm.count = size
-    mm.need = v * 2
-    mm.t = 0
+  // Change the searched modes while searching: the server re-queues the whole group for them.
+  function setModes(sizes) {
+    if (!mm || !isLeader() || !sizes.length || sizes.join() === mm.sizes.join()) return
+    opts.sizes = sizes
+    mm.sizes = sizes
     ticket.innerHTML = ''
     tkFill = null
-    h.queue?.(v)
+    h.queue?.(sizes)
+    drawPlay()
     drawTicket()
   }
   // The ticket is built once per search; each frame only touches the two text nodes that change.
@@ -258,7 +360,8 @@ export function createHubUi(h) {
   function drawTicket() {
     if (!mm) return
     if (!tkFill || !ticket.firstChild) {
-      ticket.innerHTML = `<div class="spinner"></div><div class="tx"><small></small><b>Classic ${mm.teamSize}v${mm.teamSize}${inParty() ? ' · Party' : ''}</b></div><div class="tm"></div>`
+      const title = mm.sizes.length > 1 ? modeLabel(mm.sizes) : `Classic ${mm.sizes[0]}v${mm.sizes[0]}`
+      ticket.innerHTML = `<div class="spinner"></div><div class="tx"><small></small><b>${title}${inParty() ? ' · Party' : ''}</b></div><div class="tm"></div>`
       tkFill = ticket.querySelector('small')
       tkTime = ticket.querySelector('.tm')
       ticket.appendChild(
@@ -268,11 +371,12 @@ export function createHubUi(h) {
         }),
       )
     }
-    const f = `Waiting for players... ${Math.min(mm.count, mm.need)}/${mm.need}`
+    const f = `Waiting for players... ${Math.min(mm.count, mm.need)}/${mm.need}${mm.sizes.length > 1 ? ` in ${mm.teamSize}v${mm.teamSize}` : ''}`
     if (tkFill.textContent !== f) tkFill.textContent = f
     const t = clock(mm.t)
     if (tkTime.textContent !== t) tkTime.textContent = t
     drawGuide()
+    drawHint()
   }
 
   // The matchmaking guide: rebuilt only when the mode, the count, the party or the leader changes.
@@ -281,7 +385,7 @@ export function createHubUi(h) {
     const party = net?.party
     const size = party?.members.length ?? 1
     const leader = isLeader()
-    const key = `${mm.teamSize}|${mm.count}|${mm.need}|${mm.source}|${size}|${leader}|${h.pfp?.() ?? ''}`
+    const key = `${mm.teamSize}|${mm.sizes.join()}|${mm.count}|${mm.need}|${mm.source}|${size}|${leader}|${h.pfp?.() ?? ''}|${ALL_SIZES.map(othersIn).join()}`
     if (key === guideKey) return
     guideKey = key
     const n = mm.teamSize
@@ -312,17 +416,10 @@ export function createHubUi(h) {
         : `<figure class="sl ${team}"><span>?</span><figcaption>Open</figcaption></figure>`
     const step = (i, cls, title, sub) => `<div class="st ${cls}"><i>${cls === 'done' ? '&#10004;' : i}</i><b>${title}</b><small>${sub}</small></div>`
     const leave = mm.source === 'pad' ? 'Step off the pad to leave the queue' : 'Press &times; to leave the queue'
-    guide.innerHTML = `<div class="steps">${step(1, 'done', 'Queue', `Classic ${n}v${n}`)}<em></em>${step(2, 'on', 'Find players', `${found}/${mm.need} found`)}<em></em>${step(3, '', 'Vote map', `${MATCHMAKING.mapPickTime}s, most votes`)}<em></em>${step(4, '', 'Fight', `First to ${MATCH.roundsToWin} rounds`)}</div>
+    guide.innerHTML = `<div class="steps">${step(1, 'done', 'Queue', mm.sizes.length > 1 ? modeLabel(mm.sizes) : `Classic ${n}v${n}`)}<em></em>${step(2, 'on', 'Find players', `${found}/${mm.need} found`)}<em></em>${step(3, '', 'Vote map', `${MATCHMAKING.mapPickTime}s, most votes`)}<em></em>${step(4, '', 'Fight', `First to ${MATCH.roundsToWin} rounds`)}</div>
       <div class="teams"><div class="tm blue"><h4>${TEAMS[0].name} · your team</h4><div class="row">${blue.map((s) => slotHtml(s, 'blue')).join('')}</div></div><b class="vs">VS</b><div class="tm orange"><h4>${TEAMS[1].name}</h4><div class="row">${orange.map((s) => slotHtml(s, 'orange')).join('')}</div></div></div>
-      <p class="cap">${left ? `Waiting for <b>${left}</b> more real player${left > 1 ? 's' : ''} in ${n}v${n}. When every slot is filled, everyone votes on a map.` : 'Every slot filled! Getting the map vote ready...'}</p>`
-    const modes = $('div', 'modes', '<label>Mode</label>')
-    for (const v of [1, 2, 3]) {
-      const off = !leader || size > v
-      const c = btn(`h-chip${v === n ? ' on' : ''}${off ? ' off' : ''}`, `${v}v${v}`, () => !off && switchMode(v))
-      c.title = !leader ? 'Your party leader picks the mode' : size > v ? `Your party has ${size} players` : `Queue for Classic ${v}v${v} instead`
-      modes.appendChild(c)
-    }
-    guide.appendChild(modes)
+      <p class="cap">${left ? `Waiting for <b>${left}</b> more real player${left > 1 ? 's' : ''} in ${n}v${n}.${mm.sizes.length > 1 ? ' Searching several modes: the first that fills starts.' : ' When every slot is filled, everyone votes on a map.'}` : 'Every slot filled! Getting the map vote ready...'}</p>`
+    guide.appendChild(modeChips(mm.sizes, setModes, { locked: !leader, others: true }))
     guide.appendChild($('p', 'leave', leave))
   }
 
@@ -530,20 +627,6 @@ export function createHubUi(h) {
     const leader = isLeader()
     const size = party?.members.length ?? 1
     const online = net?.status === 'online'
-    const chips = (label, values, get, set, off = () => false) => {
-      const row = $('div', 'chips')
-      row.appendChild($('label', '', label))
-      for (const [v, text] of values) {
-        const c = btn(`h-chip${get() === v ? ' on' : ''}${off(v) ? ' off' : ''}`, text, () => {
-          if (off(v)) return
-          click()
-          set(v)
-          renderModal('party')
-        })
-        row.appendChild(c)
-      }
-      return row
-    }
     const face = (p) => {
       const src = /^https?:\/\//.test(p.pfp || '') ? esc(p.pfp) : portrait(TEAMS[p.team ?? 0].color, p.id === me ? 0 : 2, false)
       return `<img alt="" src="${src}">`
@@ -643,9 +726,13 @@ export function createHubUi(h) {
     // Quick match (queue) + private match.
     const quick = $('div', 'pt-play')
     quick.appendChild($('h3', '', 'Quick match'))
-    quick.appendChild($('p', 'sub', party ? 'Your party queues together and always plays on the same team. The rest fills with real players.' : 'Real players only: both teams fill with Bloxity players queueing for the same mode.'))
+    quick.appendChild($('p', 'sub', `${party ? 'Your party queues together and always plays on the same team. The rest fills with real players.' : 'Real players only: both teams fill with Bloxity players.'} Pick one or more modes: the first that fills starts. <b>Any</b> finds a match fastest. The numbers show who is waiting now.`))
     quick.appendChild(
-      chips('Mode', [[1, 'Classic 1v1'], [2, 'Classic 2v2'], [3, 'Classic 3v3']], () => opts.teamSize, (v) => (opts.teamSize = v), (v) => v < size),
+      modeChips(fitSizes(opts.sizes).length ? fitSizes(opts.sizes) : fitSizes(ALL_SIZES), (sizes) => {
+        opts.sizes = sizes
+        drawPlay()
+        renderModal('party')
+      }),
     )
     quick.appendChild(leader ? btn(`h-btn green wide${size > 3 ? ' off' : ''}`, 'Play', () => startSearch('button')) : $('div', 'h-btn ghost wide', 'Your party leader starts the match'))
 
@@ -721,6 +808,8 @@ export function createHubUi(h) {
           : 'Offline: progress lasts this page only'
   }
 
+  drawPlay()
+
   // --- API ------------------------------------------------------------------------------------------
   return {
     refresh,
@@ -731,34 +820,53 @@ export function createHubUi(h) {
     cancelSearch,
     // Find another match (the end screen's Play again).
     search: () => startSearch('button'),
-    // The server's queue count: { teamSize, count, need }. A party member sees the ticket their
+    // The server's queue count: { teamSize, count, need, sizes }. A party member sees the ticket their
     // leader started; count 0 = out of the queue (cancelled, maybe by another party member).
+    // sizes: every mode the group searches; teamSize / count / need: the one closest to filling.
     queueStatus(q) {
       if (!q || pick) return
       if (!(q.count > 0)) {
-        if (mm && mm.teamSize === q.teamSize) {
+        if (mm) {
           const other = inParty()
           cancelSearch(true)
           if (other) toast('Your party left the queue')
         }
         return
       }
+      const sizes = Array.isArray(q.sizes) && q.sizes.length ? q.sizes : [q.teamSize]
       if (!mm) {
-        mm = { source: 'party', teamSize: q.teamSize, t: 0, count: q.count, need: q.need }
+        mm = { source: 'party', sizes, teamSize: q.teamSize, t: 0, count: q.count, need: q.need }
         root.classList.add('searching')
         closeModal()
         hidePrompt()
+      }
+      if (sizes.join() !== mm.sizes.join()) {
+        mm.sizes = sizes // e.g. the hint's "Also search 2v2"
+        tkFill = null
       }
       mm.teamSize = q.teamSize
       mm.count = q.count
       mm.need = q.need
       drawTicket()
     },
-    // Someone left the vote: this player is back in the queue.
-    requeued(teamSize = opts.teamSize) {
+    // Players waiting per mode in this room: { 1: n, 2: n, 3: n } (the server's queueCounts).
+    queueCounts(c) {
+      if (!c || typeof c !== 'object') return
+      counts = { 1: Number(c[1]) || 0, 2: Number(c[2]) || 0, 3: Number(c[3]) || 0 }
+      drawPlay()
+      if (openName === 'party' && !document.activeElement?.closest?.('.pt-join')) renderModal('party')
+    },
+    // The server's hint while searching: { teamSize, waiting, ready } (teamSize 0 = none).
+    queueHint(m) {
+      hint = m && m.teamSize ? { teamSize: Number(m.teamSize), waiting: Number(m.waiting) || 0, ready: !!m.ready } : null
+      if (mm) drawHint()
+    },
+    // Someone left the vote: this player is back in the queue (the server's queue message follows).
+    requeued(teamSize = 1) {
       hideMapSelect()
       if (mm) return
-      mm = { source: 'button', teamSize, t: 0, count: 1, need: teamSize * 2 }
+      const sizes = fitSizes(opts.sizes).length ? fitSizes(opts.sizes) : [teamSize]
+      mm = { source: 'button', sizes, teamSize, t: 0, count: 1, need: teamSize * 2 }
       root.classList.add('searching')
       drawTicket()
     },
@@ -773,9 +881,8 @@ export function createHubUi(h) {
       drawInvites()
       if (openName === 'players' || openName === 'settings') renderModal(openName)
       else if (openName === 'party' && (partyMoved || !document.activeElement?.closest?.('.pt-join'))) renderModal('party')
-      // A party grew past the mode: the next queue needs a bigger team.
-      const size = n?.party?.members.length ?? 1
-      if (size > opts.teamSize && size <= 3) opts.teamSize = size
+      // A party grew past a mode: the Play button only names the modes it still fits.
+      drawPlay()
     },
     setHelp(touch) {
       touchHelp = !!touch

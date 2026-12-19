@@ -385,9 +385,11 @@ export const HUB = {
   tapSlop: 9, // px a tap may move and still count as a tap (not a camera drag)
 }
 // Matchmaking: real players only (no bots). The server (backend src/matchmaking.ts) queues players
-// per team size, starts a match once 2 x teamSize real players wait, then runs the map vote
-// (mapPickTime s, backend MAP_PICK_MS) and referees the rounds.
-export const MATCHMAKING = { mapPickTime: 20 }
+// for one or more team sizes (Quick Play = any), starts a match once 2 x teamSize real players wait
+// for one size, then runs the map vote (mapPickTime s, backend MAP_PICK_MS) and referees the rounds.
+// Few players online: the mode buttons show who waits where, and while searching the hub hints at a
+// mode where others wait; after hintDelay s a hint that would start a match right away pops up.
+export const MATCHMAKING = { mapPickTime: 20, hintDelay: 15 }
 // Arena themes (mapgen.js MAP_THEMES): same layout, different look. 'random' picks one.
 export const MAPS = [
   { id: 'forest', name: 'Forest' },
@@ -483,7 +485,12 @@ export const NET = {
   // VITE_SERVER_URL). Production builds without the SDK stay offline.
   devUrl: import.meta.env.VITE_SERVER_URL || 'ws://localhost:2567',
   saveDelay: 2500, // ms after the last change before the save is sent
-  retry: [1000, 3000, 8000, 20000], // reconnect backoff, ms (the last one repeats)
+  retry: [1000, 2000, 4000, 8000], // reconnect backoff, ms (the last one repeats)
+  // The server keeps a dropped player's seat for RECONNECT_SECONDS (backend constants.ts, 20 s);
+  // the SDK's own reconnect stays inside that window (backoff 100 ms .. 4 s, ~16 s in all).
+  seatHoldMs: 18000,
+  sdkReconnect: { maxRetries: 8, minDelay: 100, maxDelay: 4000 },
+  connectTimeout: 12000, // ms a join may take before it is dropped and retried (half-open phone sockets)
   // Menu boards, in tab order: the saved field (backend LEADERBOARD_STATS) and how it reads.
   // tab: the short label on the hub's 3D board.
   boards: [

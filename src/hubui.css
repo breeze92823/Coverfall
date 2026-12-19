@@ -135,6 +135,42 @@ body.in-hub:not(.in-mapselect) #hubui { display: block; }
 .h-mmguide .modes label { font-size: 0.85em; opacity: 0.75; margin-right: 0.2em; }
 .h-mmguide .h-chip { min-height: 32px; padding: 0.15em 0.8em; font-size: 0.9em; }
 .h-mmguide .leave { margin: 0; font-size: 0.75em; opacity: 0.6; }
+/* Mode chips: a green badge = players waiting in that mode right now. */
+.h-chip .qn { display: inline-block; min-width: 1.35em; margin-left: 0.4em; padding: 0 0.3em; border-radius: 0.7em; background: #23963a; border: 1px solid #7be38a; font-style: normal; font-size: 0.78em; line-height: 1.35em; text-align: center; animation: h-pop 0.4s ease-out; }
+/* Few players online: "1 player waiting in 2v2" + a button to search it too. Pops after a while. */
+.h-mmhint { display: none; }
+.searching .h-mmhint:not(:empty) {
+  display: flex;
+  align-items: center;
+  gap: 0.7em;
+  max-width: min(30em, 92vw);
+  padding: 0.5em 0.6em 0.5em 0.9em;
+  border-radius: 0.6em;
+  background: rgba(20, 26, 40, 0.92);
+  border: 2px solid #7be38a;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  font-size: 0.92em;
+  pointer-events: auto;
+  animation: h-guide-in 0.3s ease-out;
+}
+.h-mmhint span { flex: 1; }
+.h-mmhint span b { color: #7be38a; }
+.h-mmhint small { flex: none; opacity: 0.7; }
+.h-mmhint .h-btn { flex: none; white-space: nowrap; }
+.searching .h-mmhint.urgent:not(:empty) {
+  font-size: 1.05em;
+  background: linear-gradient(#ffcf3a, #f0a400);
+  border-color: #fff;
+  color: #3a2400;
+  animation: h-hint-pop 0.5s ease-out, h-hint-glow 1.4s ease-in-out 0.5s infinite;
+}
+.h-mmhint.urgent span b { color: #3a2400; }
+@keyframes h-hint-pop { 0% { transform: scale(0.8); opacity: 0; } 60% { transform: scale(1.06); } }
+@keyframes h-hint-glow { 50% { box-shadow: 0 0 1.2em rgba(255, 207, 58, 0.9); } }
+/* Play names what it searches (Quick Play = every mode); the bubble turns green when someone waits. */
+.h-play small { display: block; margin-top: 0.1em; font-size: 0.48em; opacity: 0.9; letter-spacing: 0.02em; }
+.h-bubble.live { background: #e9ffe9; box-shadow: 0 0 0 2px #23963a, 0 4px 10px rgba(0, 0, 0, 0.25); }
+.h-bubble.live b { color: #1c8a32; }
 
 /* --- Top right --------------------------------------------------------------------------------- */
 .h-tr { position: absolute; right: calc(var(--safe-r) + var(--pad)); top: calc(var(--safe-t) + var(--pad) + var(--rsv-tr, 0px)); display: flex; align-items: center; gap: 0.6em; }
@@ -465,5 +501,7 @@ body.in-mapselect .h-mapselect { display: flex; }
   .h-mmguide .tm { padding: 0.25em 0.4em; }
   .h-ticket { padding: 0.45em 0.6em 0.45em 0.8em !important; }
   .h-ticket .spinner { width: 1.7em; height: 1.7em; }
+  .searching .h-mmhint:not(:empty), .searching .h-mmhint.urgent:not(:empty) { font-size: 0.82em; padding: 0.3em 0.4em 0.3em 0.7em; }
+  .h-mmhint .h-btn { min-height: 32px; padding: 0.2em 0.8em; }
 }
 .touch-ui .h-fps { display: none; }
