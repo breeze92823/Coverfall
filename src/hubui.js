@@ -129,6 +129,7 @@ export function createHubUi(h) {
   let missionKey = ''
   let net = null
   let help = ''
+  let touchHelp = false
   let prompt = null // the Firing Range card
   let rangeAsk = false
   const sent = new Map() // invites sent: player id -> time (the button shows Sent for a while)
@@ -492,8 +493,25 @@ export function createHubUi(h) {
           }),
         )
       }
+      // Two-way chip row for a boolean setting.
+      const toggle = (label, key, onText, offText) => {
+        const row = $('div', 'chips')
+        row.appendChild($('label', '', label))
+        for (const v of [true, false]) {
+          row.appendChild(
+            btn(`h-chip${!!s[key] === v ? ' on' : ''}`, v ? onText : offText, (e) => {
+              click()
+              h.setSetting?.(key, v)
+              for (const o of row.querySelectorAll('.h-chip')) o.classList.toggle('on', o === e.currentTarget)
+            }),
+          )
+        }
+        return row
+      }
       cardBody.append(
         slider('Look speed', 0.2, 3, 0.05, s.sensitivity, 'sensitivity'),
+        slider('Aimed look speed', 0.2, 1.5, 0.05, s.adsSensitivity, 'adsSensitivity'),
+        ...(touchHelp ? [toggle('Aim button', 'aimHold', 'Hold', 'Tap'), toggle('Aim assist', 'aimAssist', 'On', 'Off')] : []),
         slider('Music', 0, 1, 0.05, s.music, 'music'),
         slider('Effects', 0, 1, 0.05, s.sfx, 'sfx'),
         q,
@@ -760,8 +778,9 @@ export function createHubUi(h) {
       if (size > opts.teamSize && size <= 3) opts.teamSize = size
     },
     setHelp(touch) {
+      touchHelp = !!touch
       help = touch
-        ? 'Hub: left stick walks, drag to look, walk onto the pad to queue. Match: left stick moves, drag to look, red button fires (drag it to aim), tap the hotbar for bricks and TNT.'
+        ? 'Hub: left stick walks, drag to look, walk onto the pad to queue. Match: left stick moves (push it up past the ring to the lock and let go to keep sprinting), drag to look, red button fires (drag it to aim), hold a quick button (next to FIRE) to aim a wall or throw, release to use it.'
         : 'Hub: WASD walk, drag to look, wheel zoom, walk onto the pad to queue. Match: WASD move, mouse look, click fire, right-click aim, Shift sprint, C crouch, Space jump, R reload, 1/2/3 or wheel: Rifle / Brick Wall / TNT.'
     },
     fps(text) {

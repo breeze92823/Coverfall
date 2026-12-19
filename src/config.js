@@ -545,6 +545,12 @@ export const TOUCH = {
   deadZone: 0.12,
   lookScale: 1.35, // touch drag pixels -> look, relative to a mouse pixel
   sprintAt: 0.92, // joystick tilt that sprints
+  sprintLockAt: 1.45, // drag the stick this many radii up to lock the sprint; release to keep running
+  quickBack: 0.45, // s after a quick throw/build before the weapon comes back
+  // Aim assist (touch only, rifle slot): within `radius` metres of an enemy's chest (seen from the
+  // eye) the look slows to `slow`; while aiming in or firing the aim also eases toward the enemy.
+  assist: { radius: 0.9, minCone: 0.035, range: 60, slow: 0.55, pull: 3.2 },
+  adsSensitivity: 0.55, // default look speed while aimed in, relative to the normal look speed
 }
 
 // --- Audio (audio.js) ---------------------------------------------------------------

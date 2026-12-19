@@ -12,7 +12,7 @@ import * as audio from './audio.js'
 import { Body } from './body.js'
 import {
   B, BLOCKS, BODY, BRICKS, BRIDGE_COLORS, CAMERA, COINS, DEFAULT_LOADOUT, DEPLOY, FREE_REWARD, GROUND_Y, GUNFEEL, ITEMS, itemById,
-  MATCH, MAX_HP, MISSIONS, PRACTICE, PROJECTILES, RIFLE, SLOTS, slotOf, SMOKE, SPAWNS, TEAMS, TNT,
+  MATCH, MAX_HP, MISSIONS, PRACTICE, PROJECTILES, RIFLE, SLOTS, slotOf, SMOKE, SPAWNS, TEAMS, TNT, TOUCH,
 } from './config.js'
 import { fitItem, solidItem } from './items.js'
 import { inputState } from './input.js'
@@ -159,6 +159,11 @@ export class Game {
     this.timed = [] // placed blocks that vanish (Energy Shield) { cells, t, type }
     this.player = null
     this.sensitivity = 1
+    this.assistHit = { yaw: 0, pitch: 0, off: 0, cone: 1 }
+    this.adsSensitivity = TOUCH.adsSensitivity // look speed while aimed in (x sensitivity)
+    this.aimAssist = true // touch only
+    this.quickBack = -1 // slot to return to after a touch quick throw / build
+    this.quickBackT = 0
     this.paused = false
     this.breakOwner = null
     this.spectate = null
@@ -458,6 +463,7 @@ export class Game {
     this.vm.setKit(this.player.kit)
     this.hud.setKit?.(this.player.kit)
     this.touch?.reset()
+    this.quickBack = -1
     this.state = 'countdown'
     this.stateT = MATCH.countdown
     this.lastBeep = -1
@@ -835,6 +841,7 @@ export class Game {
     inputState.reload = false
     inputState.slot = -1
     inputState.cycle = 0
+    inputState.quickUse = -1
   }
 
   updateEffects(dt) {
@@ -978,9 +985,19 @@ export class Game {
 
   playerInput(f, dt, freeze) {
     const inp = inputState
-    const sens = CAMERA.lookSensitivity * this.sensitivity * (f.ads ? 0.55 : 1)
+    let sens = CAMERA.lookSensitivity * this.sensitivity * (f.ads ? this.adsSensitivity : 1)
     this.lookDX = inp.look.dx
     this.lookDY = inp.look.dy
+    const assist = f.alive && inp.touch && this.aimAssist && f.slot === 0 && !freeze ? this.assistTarget(f) : null
+    if (assist) {
+      sens *= TOUCH.assist.slow
+      // Aimed in or firing: ease toward the enemy, harder the closer the aim already is.
+      if (f.ads || inp.fire) {
+        const k = Math.min(1, dt * TOUCH.assist.pull) * (1 - assist.off / assist.cone)
+        f.yaw += angDiff(assist.yaw, f.yaw) * k
+        f.pitch += (assist.pitch - f.pitch) * k
+      }
+    }
     if (f.alive) {
       f.yaw -= inp.look.dx * sens
       // Pulling down against the climb counts as recovered recoil.
@@ -1003,8 +1020,21 @@ export class Game {
       this.preview.visible = false
       return
     }
+    // Touch quick buttons: holding one takes that slot out (with its preview), releasing uses it
+    // once, then the previous slot comes back. Picking a slot by hand cancels the return.
+    if (inp.slot >= 0 || inp.cycle) this.quickBack = -1
     if (inp.slot >= 0) this.selectSlot(f, inp.slot)
     if (inp.cycle) this.selectSlot(f, (f.slot + inp.cycle + 3) % 3)
+    const quick = inp.quick >= 0 ? inp.quick : inp.quickUse
+    if (quick >= 0 && f.slot !== quick) {
+      if (this.quickBack < 0) this.quickBack = f.slot
+      this.selectSlot(f, quick)
+    }
+    if (inp.quickUse >= 0 && this.quickBack >= 0) this.quickBackT = TOUCH.quickBack
+    else if (this.quickBack >= 0 && inp.quick < 0 && this.quickBackT > 0 && (this.quickBackT -= dt) <= 0) {
+      this.selectSlot(f, this.quickBack)
+      this.quickBack = -1
+    }
     const fx = -Math.sin(f.yaw)
     const fz = -Math.cos(f.yaw)
     const rx = Math.cos(f.yaw)
@@ -1029,7 +1059,7 @@ export class Game {
     if (inp.reload && f.slot === 0 && f.mag < gun.magSize && f.reloadT <= 0) this.startReload(f)
 
     const touch = document.body.classList.contains('touch-ui')
-    const press = inp.firePressed && !freeze
+    const press = (inp.firePressed || inp.quickUse >= 0) && !freeze
     if (f.slot === 1) this.useAbility(f, press, touch)
     else if (f.slot === 2) this.useUtility(f, press, touch)
     else {
@@ -1042,7 +1072,7 @@ export class Game {
   // --- Abilities (slot 2) ------------------------------------------------------------------------
   useAbility(f, press, touch) {
     const a = f.kit.ability
-    const verb = touch ? 'Tap FIRE' : 'Click'
+    const verb = inputState.quick >= 0 ? 'Release' : touch ? 'Tap FIRE' : 'Click'
     if (f.bricks <= 0) {
       this.preview.visible = false
       this.hud.hint(`No ${a.name} left`)
@@ -1077,7 +1107,7 @@ export class Game {
   // --- Utilities (slot 3) --------------------------------------------------------------------------
   useUtility(f, press, touch) {
     const u = f.kit.utility
-    const verb = touch ? 'Tap FIRE' : 'Click'
+    const verb = inputState.quick >= 0 ? 'Release' : touch ? 'Tap FIRE' : 'Click'
     if (u.use === 'turret' || u.use === 'cannon') {
       const plan = f.tnt > 0 ? this.planDeploy(f) : null
       this.showPreview(plan)
@@ -1102,6 +1132,39 @@ export class Game {
       this.vm.action('throw')
       audio.throwWhoosh()
     }
+  }
+
+  // Aim assist: the enemy chest nearest the crosshair inside its cone (`radius` metres wide at
+  // its distance), in range and in sight. Returns { yaw, pitch, off, cone } or null.
+  assistTarget(f) {
+    const A = TOUCH.assist
+    const ex = f.body.pos.x
+    const ey = f.body.pos.y + f.eyeH
+    const ez = f.body.pos.z
+    let best = null
+    let bestOff = Infinity
+    for (const t of this.fighters) {
+      if (t === f || !t.alive || t.team === f.team) continue
+      const dx = t.body.pos.x - ex
+      const dy = t.body.pos.y + t.eyeH * 0.72 - ey
+      const dz = t.body.pos.z - ez
+      const dist = Math.hypot(dx, dy, dz)
+      if (dist < 0.5 || dist > A.range) continue
+      const yaw = Math.atan2(-dx, -dz)
+      const pitch = Math.asin(dy / dist)
+      const cone = Math.max(A.minCone, Math.atan(A.radius / dist))
+      const off = Math.hypot(angDiff(yaw, f.yaw) * Math.cos(pitch), pitch - f.pitch)
+      if (off > cone || off >= bestOff) continue
+      // In sight: nothing solid between the eye and the chest.
+      if (this.world.raycast(ex, ey, ez, dx / dist, dy / dist, dz / dist, dist - 0.4, SOLID).hit) continue
+      bestOff = off
+      best = this.assistHit
+      best.yaw = yaw
+      best.pitch = pitch
+      best.off = off
+      best.cone = cone
+    }
+    return best
   }
 
   selectSlot(f, slot) {

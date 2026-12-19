@@ -42,7 +42,7 @@ body.in-hub:not(.in-mapselect) #hubui { display: block; }
 .h-top {
   position: absolute;
   left: 50%;
-  top: calc(var(--safe-t) + var(--pad));
+  top: calc(var(--safe-t) + var(--pad) + var(--rsv-tc, 0px));
   transform: translateX(-50%);
   display: flex;
   flex-direction: column;
@@ -137,7 +137,7 @@ body.in-hub:not(.in-mapselect) #hubui { display: block; }
 .h-mmguide .leave { margin: 0; font-size: 0.75em; opacity: 0.6; }
 
 /* --- Top right --------------------------------------------------------------------------------- */
-.h-tr { position: absolute; right: calc(var(--safe-r) + var(--pad)); top: calc(var(--safe-t) + var(--pad)); display: flex; align-items: center; gap: 0.6em; }
+.h-tr { position: absolute; right: calc(var(--safe-r) + var(--pad)); top: calc(var(--safe-t) + var(--pad) + var(--rsv-tr, 0px)); display: flex; align-items: center; gap: 0.6em; }
 .h-fps { font-size: 0.75em; opacity: 0.7; text-shadow: 0 1px 2px #000; margin-right: 0.4em; }
 .h-iconbtn { width: 3em; height: 3em; border-radius: 50%; border: none; background: rgba(42, 60, 92, 0.6); display: flex; align-items: center; justify-content: center; padding: 0; }
 .h-iconbtn img { width: 62%; height: 62%; }
@@ -382,7 +382,7 @@ body.in-mapselect .h-mapselect { display: flex; }
 .h-mates:empty { display: none; }
 .h-avatar.mate { width: 2.4em; height: 2.4em; align-self: center; }
 .h-chip.off { opacity: 0.35; cursor: default; }
-.h-invites { position: absolute; right: calc(var(--safe-r) + var(--pad)); top: calc(var(--safe-t) + var(--pad) + 3.6em); display: flex; flex-direction: column; gap: 0.5em; width: min(19em, 70vw); z-index: 2; }
+.h-invites { position: absolute; right: calc(var(--safe-r) + var(--pad)); top: calc(var(--safe-t) + var(--pad) + 3.6em + var(--rsv-tr, 0px)); display: flex; flex-direction: column; gap: 0.5em; width: min(19em, 70vw); z-index: 2; }
 .h-invite { display: grid; grid-template-columns: 2.6em 1fr; gap: 0.3em 0.6em; align-items: center; padding: 0.6em 0.7em; border-radius: 0.8em; background: rgba(20, 28, 48, 0.92); border: 2px solid #ffd23f; animation: h-in 0.18s ease-out; }
 .h-invite img { width: 2.6em; height: 2.6em; border-radius: 50%; background: #3a4766; }
 .h-invite span { font-size: 0.95em; line-height: 1.2; }

@@ -42,7 +42,7 @@
   --size: clamp(100px, 26vmin, 150px);
   position: absolute;
   left: calc(var(--safe-l) + var(--pad) + var(--size) / 2 + 8px);
-  top: calc(100% - var(--safe-b) - var(--pad) - var(--size) / 2 - 34px);
+  top: calc(100% - var(--safe-b) - var(--rsv-bl, 0px) - var(--pad) - var(--size) / 2 - 34px);
   width: var(--size);
   height: var(--size);
   margin: calc(var(--size) / -2) 0 0 calc(var(--size) / -2);
@@ -106,7 +106,7 @@
   --side: clamp(48px, 12.5vmin, 64px);
   position: absolute;
   right: calc(var(--safe-r) + var(--pad));
-  bottom: calc(var(--safe-b) + var(--pad) + clamp(84px, 17vmin, 120px));
+  bottom: calc(var(--safe-b) + var(--rsv-br, 0px) + var(--pad) + clamp(84px, 17vmin, 120px));
   width: calc(var(--fire) + var(--side) * 2 + 20px);
   height: calc(var(--fire) + var(--side) + 14px);
   pointer-events: none;
@@ -149,10 +149,99 @@
 .touch-btn.fire2 {
   --s: clamp(52px, 13vmin, 66px);
   left: calc(var(--safe-l) + var(--pad) + 6px);
-  bottom: calc(var(--safe-b) + clamp(150px, 38vmin, 230px));
+  bottom: calc(var(--safe-b) + var(--rsv-bl, 0px) + clamp(150px, 38vmin, 230px));
   width: var(--s);
   height: var(--s);
   background: rgba(220, 50, 40, 0.4);
+}
+
+/* Quick ability (above crouch) and utility (above reload): hold to aim, release to use. */
+.touch-btn.quick {
+  width: var(--side);
+  height: var(--side);
+}
+.touch-btn.quick img {
+  width: 66%;
+  height: 66%;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.5));
+}
+.touch-btn.quick .n {
+  position: absolute;
+  right: -2px;
+  top: -4px;
+  min-width: 1.35em;
+  height: 1.35em;
+  padding: 0 0.2em;
+  border-radius: 1em;
+  background: #1a2440;
+  border: 1.5px solid rgba(255, 255, 255, 0.7);
+  font-size: clamp(10px, 2vmin, 13px);
+  font-weight: 700;
+  line-height: 1.2em;
+  text-align: center;
+  box-sizing: border-box;
+}
+.touch-btn.quick.out img {
+  opacity: 0.35;
+  filter: grayscale(1);
+}
+.touch-btn.q1 {
+  right: calc(var(--fire) + var(--side) + 20px);
+  bottom: calc(var(--side) + 12px);
+}
+.touch-btn.q2 {
+  right: calc(var(--fire) + 10px);
+  bottom: calc(var(--side) * 2 + 24px);
+}
+
+/* Sprint lock: a padlock over the stick while it is held; it lights when a release would lock. */
+.joy-lock {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + var(--size) * 0.13);
+  width: calc(var(--size) * 0.34);
+  height: calc(var(--size) * 0.34);
+  margin-left: calc(var(--size) * -0.17);
+  border-radius: 50%;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: rgba(10, 24, 52, 0.5);
+  border: 2px solid rgba(255, 255, 255, 0.45);
+  color: #fff;
+}
+.joy-lock svg {
+  width: 58%;
+  height: 58%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.joy-base.active .joy-lock,
+.joy-base.locked .joy-lock {
+  display: flex;
+}
+.joy-base.armed .joy-lock,
+.joy-base.locked .joy-lock {
+  background: #ffc531;
+  border-color: #fff;
+  color: #3a2400;
+}
+.joy-base.locked {
+  opacity: 0.9;
+  border-color: #ffd34d;
+}
+/* Locked at rest: the padlock rides on the knob (pushed to the top of the ring). */
+.joy-base.locked .joy-lock {
+  bottom: auto;
+  top: calc(var(--size) * -0.17);
+  z-index: 1;
+}
+.in-hub .joy-base .joy-lock {
+  display: none;
 }
 
 /* Hub (body.in-hub): only the joystick, camera drag and JUMP. */
@@ -163,26 +252,27 @@
 .in-hub .touch-btn.fire2,
 .in-hub .touch-btn.aim,
 .in-hub .touch-btn.reload,
-.in-hub .touch-btn.crouch {
+.in-hub .touch-btn.crouch,
+.in-hub .touch-btn.quick {
   display: none;
 }
 .in-hub .touch-cluster {
-  bottom: calc(var(--safe-b) + var(--pad) + clamp(20px, 6vmin, 44px));
+  bottom: calc(var(--safe-b) + var(--rsv-br, 0px) + var(--pad) + clamp(20px, 6vmin, 44px));
 }
 .in-hub .touch-btn.jump {
   right: 0;
   --side: clamp(62px, 16vmin, 86px);
 }
 .in-hub .joy-base {
-  top: calc(100% - var(--safe-b) - var(--pad) - var(--size) / 2 - 10px);
+  top: calc(100% - var(--safe-b) - var(--rsv-bl, 0px) - var(--pad) - var(--size) / 2 - 10px);
 }
 /* Portrait phones: the Play row fills the bottom centre, so JUMP and the resting stick sit above it. */
 @media (max-aspect-ratio: 1/1) {
   .in-hub .touch-cluster {
-    bottom: calc(var(--safe-b) + clamp(150px, 22vh, 200px));
+    bottom: calc(var(--safe-b) + var(--rsv-br, 0px) + clamp(150px, 22vh, 200px));
   }
   .in-hub .joy-base {
-    top: calc(100% - var(--safe-b) - clamp(150px, 22vh, 200px) - var(--size) / 2);
+    top: calc(100% - var(--safe-b) - var(--rsv-bl, 0px) - clamp(150px, 22vh, 200px) - var(--size) / 2);
   }
 }
 
@@ -192,9 +282,9 @@
   .touch-cluster {
     --fire: clamp(66px, 19vmin, 84px);
     --side: clamp(40px, 11.5vmin, 50px);
-    bottom: calc(var(--safe-b) + var(--pad) + clamp(76px, 22vmin, 92px));
+    bottom: calc(var(--safe-b) + var(--rsv-br, 0px) + var(--pad) + clamp(76px, 22vmin, 92px));
   }
   .joy-base { --size: clamp(88px, 26vmin, 120px); }
   .touch-btn { background: rgba(10, 24, 52, 0.3); border-color: rgba(255, 255, 255, 0.4); }
-  .touch-btn.fire2 { --s: clamp(44px, 12vmin, 54px); bottom: calc(var(--safe-b) + clamp(130px, 40vmin, 170px)); }
+  .touch-btn.fire2 { --s: clamp(44px, 12vmin, 54px); bottom: calc(var(--safe-b) + var(--rsv-bl, 0px) + clamp(152px, 45vmin, 190px)); }
 }

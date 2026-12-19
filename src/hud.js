@@ -5,6 +5,7 @@ import './hud.css'
 import { CURRENCY, GUNFEEL, TEAMS } from './config.js'
 import { icon, portrait } from './icons.js'
 import { itemIcon } from './items.js'
+import { setQuickArt, setQuickCount } from './touch.js'
 // Kill-feed / hotbar art: the shop item's rendered icon, else the painted one.
 const art = (id) => itemIcon(id, 'color') || icon(id)
 
@@ -149,6 +150,35 @@ export function createHud(handlers) {
     let top = 0
     if (lo > hi) top = below
     else x = Math.min(Math.max(x, lo), hi)
+    // Corner insets for everything else on the edges (pause / kill feed / hub icons top right,
+    // stick + health bottom left, FIRE cluster + hotbar bottom right): any portal area over that
+    // corner (a full-width phone toolbar, a chat or ad box elsewhere) pushes it inward. Capped so a
+    // huge area can't push the controls off screen. Shared with touch.css and hubui.css.
+    // Corner widths (CSS px) the edge UI uses: top-right icons / pause + kill feed, the stick and
+    // small FIRE, the FIRE cluster + hotbar. Top centre = the hub wallet (only the top row counts).
+    const h = window.innerHeight
+    let tr = 0
+    let tc = 0
+    let bl = 0
+    let br = 0
+    for (const a of lastAreas) {
+      const top = a.top
+      const bottom = a.top + a.height
+      const right = a.left + a.width
+      if ((top + bottom) / 2 < h / 2) {
+        if (right > w - 100) tr = Math.max(tr, bottom)
+        if (top < 20 && a.left < w / 2 + 90 && right > w / 2 - 90) tc = Math.max(tc, bottom)
+      } else {
+        if (a.left < 210) bl = Math.max(bl, h - top)
+        if (right > w - 290) br = Math.max(br, h - top)
+      }
+    }
+    const cap = (v) => `${Math.round(Math.min(v, h * 0.4))}px`
+    const doc = document.documentElement.style
+    doc.setProperty('--rsv-tr', cap(tr))
+    doc.setProperty('--rsv-tc', cap(tc))
+    doc.setProperty('--rsv-bl', cap(bl))
+    doc.setProperty('--rsv-br', cap(br))
     root.style.setProperty('--score-x', `${Math.round(x)}px`)
     root.style.setProperty('--reserved-top', `${top}px`)
     root.style.setProperty('--reserved-left-bottom', `${leftBottom}px`)
@@ -206,6 +236,7 @@ export function createHud(handlers) {
         const img = slots[i].querySelector('img')
         const src = art(id)
         if (img.src !== src) img.src = src
+        if (i > 0) setQuickArt(i, src)
       })
     },
     setScore(a, b) {
@@ -257,6 +288,8 @@ export function createHud(handlers) {
       slots[2].querySelector('.n').textContent = tnt
       slots[1].classList.toggle('out', bricks <= 0)
       slots[2].classList.toggle('out', tnt <= 0)
+      setQuickCount(1, bricks)
+      setQuickCount(2, tnt)
       if (slot === 0) {
         ammo.textContent = reload > 0 ? 'Reloading...' : `${mag} / ∞`
         ammo.classList.toggle('empty', mag === 0 && reload <= 0)

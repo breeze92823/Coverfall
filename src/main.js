@@ -1,7 +1,7 @@
 import { ACESFilmicToneMapping, Clock, PCFSoftShadowMap, PerspectiveCamera, Scene, SRGBColorSpace, Vector2, WebGLRenderer } from 'three'
 import * as audio from './audio.js'
 import * as bloxity from './bloxity.js'
-import { CAMERA, COARSE_POINTER, FX, GROUND_Y, graphicsPreset, ITEMS, levelOf, MAPS, RENDER, SLOTS } from './config.js'
+import { CAMERA, COARSE_POINTER, FX, GROUND_Y, graphicsPreset, ITEMS, levelOf, MAPS, RENDER, SLOTS, TOUCH } from './config.js'
 import { Effects } from './effects.js'
 import { Debris, Decals, Flash, Particles, Pieces, Rings, Tracers } from './fx.js'
 import { Game } from './game.js'
@@ -14,7 +14,7 @@ import { createShop } from './shop.js'
 import { inputState, install as installInput, isLocked, lockUnavailable, onKey, releaseLock, requestLock, setEnabled, setHubLockBlocked } from './input.js'
 import { buildMap, MAP_THEMES, resolveMap } from './mapgen.js'
 import { createSky } from './sky.js'
-import { installTouch, touchVisible } from './touch.js'
+import { installTouch, setAimHold, touchVisible } from './touch.js'
 import { Viewmodel } from './viewmodel.js'
 import { VoxelWorld } from './voxels.js'
 
@@ -29,6 +29,27 @@ const settings = {
   sfx: audio.getVolume('sfx'),
   quality: bloxity.settings.graphics_quality,
   showFps: false,
+  // Controls (saved on this device): aimed-in look speed, touch aim button mode, touch aim assist.
+  adsSensitivity: TOUCH.adsSensitivity,
+  aimHold: false,
+  aimAssist: true,
+}
+const CONTROLS_KEY = 'coverfall.controls'
+try {
+  const saved = JSON.parse(localStorage.getItem(CONTROLS_KEY) || '{}')
+  if (typeof saved.adsSensitivity === 'number') settings.adsSensitivity = Math.min(1.5, Math.max(0.2, saved.adsSensitivity))
+  if (typeof saved.aimHold === 'boolean') settings.aimHold = saved.aimHold
+  if (typeof saved.aimAssist === 'boolean') settings.aimAssist = saved.aimAssist
+} catch {
+  // No storage (private mode / sandboxed frame): the defaults hold for this visit.
+}
+function saveControls() {
+  try {
+    const { adsSensitivity, aimHold, aimAssist } = settings
+    localStorage.setItem(CONTROLS_KEY, JSON.stringify({ adsSensitivity, aimHold, aimAssist }))
+  } catch {
+    // Not saved; it still applies until the page closes.
+  }
 }
 let preset = graphicsPreset(settings.quality)
 
@@ -72,6 +93,15 @@ function setSetting(key, value) {
   } else if (key === 'music') audio.setVolume('music', value)
   else if (key === 'sfx') audio.setVolume('sfx', value)
   else if (key === 'quality') applyQuality(value)
+  else if (key === 'adsSensitivity' || key === 'aimHold' || key === 'aimAssist') {
+    applyControls()
+    saveControls()
+  }
+}
+function applyControls() {
+  game.adsSensitivity = settings.adsSensitivity
+  game.aimAssist = settings.aimAssist
+  setAimHold(settings.aimHold)
 }
 const hud = createHud({
   settings,
@@ -186,6 +216,24 @@ const touch = installTouch()
 game = new Game({ scene, camera, world, fx, effects, vm, hud, touch, link: { sendState: net.sendState, sendEvent: net.sendEvent, myId: net.myId } })
 game.sensitivity = settings.sensitivity
 hub.sensitivity = settings.sensitivity
+applyControls()
+
+// Portal ad breaks cover the whole screen: drop every held key / finger (a lifted finger never
+// reports while the ad is up), go quiet, and pause a match (online it can't stop: the fighter
+// just stands, as in the pause menu). Afterwards the match waits on the pause menu's RESUME.
+bloxity.declareAdScreens()
+bloxity.onAdBreak(
+  () => {
+    touch.releaseAll()
+    audio.setMuted(true)
+    if (view === 'match') pause()
+    else if (view === 'hub') setEnabled(false)
+  },
+  () => {
+    audio.setMuted(false)
+    if (view === 'hub') setEnabled(true)
+  },
+)
 game.onProgressChange = net.queueSave
 // Wallet / missions / loadout changed: redraw the hub (the board and avatar only while there).
 game.onUi = () => {
@@ -454,6 +502,9 @@ resize()
 
 // --- Loop ----------------------------------------------------------------------------------
 const clock = new Clock()
+// Queued for a match (the hub UI shows the matchmaking ticket).
+let hubUiEl = null
+const hubSearching = () => (hubUiEl ||= document.getElementById('hubui'))?.classList.contains('searching') ?? false
 let first = true
 let fpsT = 0
 let frames = 0
@@ -485,6 +536,13 @@ renderer.setAnimationLoop(() => {
       renderer.render(vm.scene, vm.camera)
     }
   }
+  // Ad breaks wait while this is on: a running match (not its results, nor a paused Firing
+  // Range), the map vote, and the queue (a match can start any second).
+  bloxity.setGameplay(
+    (view === 'match' && game.state !== 'matchEnd' && game.state !== 'menu' && !(game.paused && !game.online)) ||
+      view === 'mapselect' ||
+      (view === 'hub' && hubSearching()),
+  )
   if (first) {
     first = false
     bloxity.notifyFirstFrame()

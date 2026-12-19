@@ -16,6 +16,9 @@ export const inputState = {
   cycle: 0, // edge: wheel +1 / -1
   zoom: 0, // hub: wheel steps since the hub last read them
   touchSprint: false,
+  quick: -1, // touch quick button held: that slot (1 ability, 2 utility) is out and previewed
+  quickUse: -1, // edge: the quick button was released, use that slot once
+  touch: false, // touch controls are showing (aim assist)
 }
 
 // Hub mode: no pointer lock; dragging on the world with either mouse button orbits the camera

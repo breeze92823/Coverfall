@@ -76,6 +76,12 @@ export function setVolume(kind, v) {
   node.gain.setTargetAtTime(v, ctx.currentTime, 0.05)
 }
 export const getVolume = (kind) => vol[kind]
+// Silence everything (a portal ad break is playing) without touching the saved volumes.
+let muted = false
+export function setMuted(on) {
+  muted = !!on
+  if (master) master.gain.setTargetAtTime(muted ? 0 : vol.master, ctx.currentTime, 0.03)
+}
 
 export function setListener(x, y, z, yaw) {
   listener.x = x

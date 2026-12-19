@@ -209,10 +209,28 @@ export function notifyFirstFrame() {
   if (!SDK) return
   try {
     SDK.game.loadingEnd()
-    SDK.game.gameplayStart()
   } catch {
     // Non-fatal.
   }
+  if (gameplayOn) send('gameplayStart')
+}
+
+// Tells the portal when the player is actually playing (a match, the map vote, or queued for a
+// match that can start any moment), so its ad breaks wait for the hub / menus / results instead.
+// Call it as often as you like: only changes reach the portal.
+let gameplayOn = false
+function send(name) {
+  try {
+    sdk()?.game?.[name]?.()
+  } catch {
+    // Non-fatal.
+  }
+}
+export function setGameplay(on) {
+  on = !!on
+  if (on === gameplayOn) return
+  gameplayOn = on
+  if (announcedFirstFrame) send(on ? 'gameplayStart' : 'gameplayEnd')
 }
 
 export function teardown() {
@@ -223,11 +241,8 @@ export function teardown() {
       // Tearing down anyway.
     }
   }
-  try {
-    sdk()?.game.gameplayEnd()
-  } catch {
-    // Non-fatal.
-  }
+  if (gameplayOn) send('gameplayEnd')
+  gameplayOn = false
 }
 
 // --- Avatar accessors (null when the SDK is unavailable or the call throws) ---
@@ -338,6 +353,33 @@ export function showMenu() {
     sdk()?.portal.showMenu(true)
   } catch {
     // Ignore.
+  }
+}
+
+// --- Ads ---------------------------------------------------------------------------------
+// Portal ad breaks (midroll / rewarded) are full-screen and started by the portal: start() and
+// end() run around each one so the game can drop held input and go quiet. Returns an unsubscribe.
+export function onAdBreak(start, end) {
+  const offs = []
+  try {
+    const ads = sdk()?.ads
+    const a = ads?.onBreakStart?.((info) => start(info))
+    const b = ads?.onBreakEnd?.((info) => end(info))
+    if (typeof a === 'function') offs.push(a)
+    if (typeof b === 'function') offs.push(b)
+  } catch {
+    // No ads API: nothing to listen to.
+  }
+  return () => offs.splice(0).forEach((off) => off())
+}
+
+// Banner ad screens only show where the game asks (ads.screen); this also tells the portal
+// never to put one over a match or the hub, where the HUD and touch controls cover every edge.
+export function declareAdScreens() {
+  try {
+    sdk()?.ads?.declareScreens?.({ gameplay: { show: false }, lobby: { show: false } })
+  } catch {
+    // Older SDK: there are no ad screens to declare.
   }
 }
 

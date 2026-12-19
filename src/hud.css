@@ -142,7 +142,7 @@ body.playing #hud .ingame { display: block; }
 .health {
   position: absolute;
   left: calc(var(--safe-l) + var(--pad));
-  bottom: calc(var(--safe-b) + var(--pad));
+  bottom: calc(var(--safe-b) + var(--pad) + var(--rsv-bl, 0px));
   display: flex;
   align-items: center;
   gap: 0.4em;
@@ -161,7 +161,7 @@ body.playing #hud .ingame { display: block; }
 .hotbar {
   position: absolute;
   right: calc(var(--safe-r) + var(--pad));
-  bottom: calc(var(--safe-b) + var(--pad));
+  bottom: calc(var(--safe-b) + var(--pad) + var(--rsv-br, 0px));
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -217,7 +217,7 @@ body.playing #hud .ingame { display: block; }
 .touch-ui .missions { width: clamp(150px, 24vmin, 220px); font-size: clamp(10px, 1.7vmin, 14px); top: calc(var(--safe-t) + max(var(--reserved-left-bottom) + 8px, 22vh)); }
 
 /* --- Kill feed / fps / toasts -------------------------------------------------------------------- */
-.topright { position: absolute; right: calc(var(--safe-r) + var(--pad)); top: calc(var(--safe-t) + var(--pad)); display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.topright { position: absolute; right: calc(var(--safe-r) + var(--pad)); top: calc(var(--safe-t) + var(--pad) + var(--rsv-tr, 0px)); display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 .fps { font-size: 12px; opacity: 0.7; }
 .killfeed { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 .killfeed .k {
