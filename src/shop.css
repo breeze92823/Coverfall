@@ -1,0 +1,170 @@
+/* Gun shop (shop.js). Shown while body.in-shop; the hub's wallet + tip stay on top. */
+.shop {
+  position: fixed;
+  inset: 0;
+  z-index: 14;
+  display: none;
+  pointer-events: none;
+  font-family: 'Fredoka', system-ui, sans-serif;
+  color: #fff;
+  user-select: none;
+  -webkit-user-select: none;
+  --u: clamp(10px, 1.75vmin, 18px);
+  font-size: var(--u);
+  --safe-l: env(safe-area-inset-left, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+}
+body.in-shop .shop { display: block; }
+.shop button { font-family: inherit; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; pointer-events: auto; }
+/* In the shop the hub keeps only its wallet + tip. */
+body.in-shop .h-missions, body.in-shop .h-bottom, body.in-shop .h-tr .h-iconbtn, body.in-shop .h-prompt, body.in-shop .h-ticket { display: none !important; }
+
+/* --- Left: tabs + catalogue ------------------------------------------------------------------- */
+.sh-left {
+  position: absolute;
+  left: calc(var(--safe-l) + 0.7em);
+  top: 41%;
+  bottom: 0.8em;
+  width: 20em;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6em;
+  pointer-events: auto;
+}
+.sh-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.55em; }
+.sh-tab { height: 3.6em; border-radius: 0.45em; border: 2px solid rgba(255, 255, 255, 0.14); background: rgba(22, 26, 36, 0.88); display: flex; align-items: center; justify-content: center; padding: 0; }
+.sh-tab svg { width: 2.1em; height: 2.1em; fill: rgba(255, 255, 255, 0.55); stroke: rgba(255, 255, 255, 0.55); }
+.sh-tab.on { border-color: rgba(255, 255, 255, 0.55); background: rgba(52, 60, 78, 0.95); }
+.sh-tab.on svg { fill: #fff; stroke: #fff; }
+.sh-list {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  border-radius: 0.5em;
+  background: rgba(22, 26, 36, 0.92);
+  border: 2px solid rgba(255, 255, 255, 0.1);
+  padding: 0.4em 0.5em 0.8em;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
+}
+.sh-head { display: flex; justify-content: space-between; align-items: baseline; padding: 0.7em 0.6em 0.55em; margin-bottom: 0.3em; border-bottom: 2px solid rgba(255, 255, 255, 0.08); }
+.sh-head b { font-size: 1.55em; }
+.sh-head span { font-weight: 700; opacity: 0.85; }
+.sh-item {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 4.6em 1fr 1.6em;
+  align-items: center;
+  gap: 0.6em;
+  padding: 0.45em 0.6em;
+  border: none;
+  border-radius: 0.45em;
+  background: none;
+  color: #fff;
+  text-align: left;
+  font-size: 1em;
+  font-weight: 700;
+}
+.sh-item img { width: 4.6em; height: 3.2em; object-fit: contain; }
+.sh-item .nm { font-size: 1.12em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sh-item.locked .nm { opacity: 0.6; }
+.sh-item.sel { background: rgba(255, 255, 255, 0.1); }
+.sh-item.sel .nm { opacity: 1; }
+.sh-item.rare .nm { font-size: 1em; color: #ff4d5e; border: 1px solid rgba(255, 77, 94, 0.7); background: rgba(255, 60, 80, 0.15); padding: 0 0.2em; justify-self: start; text-shadow: 0 0 6px rgba(255, 60, 80, 0.6); }
+.sh-item .lock { width: 1.4em; height: 1.4em; fill: rgba(255, 255, 255, 0.5); }
+.sh-item.rare .lock { fill: #ff4d5e; }
+.sh-item .eq { font-size: 0.6em; color: #5be36a; letter-spacing: 0.04em; writing-mode: vertical-rl; transform: rotate(180deg); }
+
+/* --- Right: name card + chart ------------------------------------------------------------------- */
+.sh-info { position: absolute; right: calc(var(--safe-r) + 0.7em); bottom: 0.8em; width: 20em; display: flex; flex-direction: column; gap: 0.5em; }
+.sh-card { padding: 0.6em 1em 0.8em; border-radius: 0.5em; background: rgba(22, 26, 36, 0.92); border: 2px solid rgba(255, 255, 255, 0.1); }
+.sh-card h2 { margin: 0; font-size: 2.1em; line-height: 1.1; }
+.sh-card h2.rare { color: #ff5d6b; }
+.sh-card i { font-size: 0.82em; opacity: 0.85; }
+.sh-chart { padding: 0.5em 1em 0.3em; border-radius: 0.5em; background: rgba(22, 26, 36, 0.92); border: 2px solid rgba(255, 255, 255, 0.1); }
+.sh-chart svg { display: block; width: 100%; height: auto; max-height: 13em; }
+.sh-chart text { fill: rgba(255, 255, 255, 0.8); font-size: 5px; font-family: 'Fredoka', sans-serif; }
+
+/* --- Bottom bar ------------------------------------------------------------------------------------------ */
+.sh-bar {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--safe-b) + 1.2em);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: flex-start;
+  gap: 1.4em;
+  padding: 0.2em 2.4em 0.5em;
+  pointer-events: auto;
+  isolation: isolate;
+}
+.sh-bar::before { content: ''; position: absolute; left: 0; right: 0; top: 2.1em; bottom: 0; z-index: -1; background: rgba(22, 26, 36, 0.9); clip-path: polygon(2% 0, 98% 0, 100% 100%, 0 100%); border-radius: 0.4em; }
+.sh-sep { align-self: stretch; width: 2px; margin: 2.6em 0 0.6em; background: rgba(255, 255, 255, 0.12); }
+.sh-x { width: 4.4em; height: 4.4em; margin-top: 0.2em; border-radius: 0.6em; border: 0.18em solid #ff9d93; background: linear-gradient(#f0614f, #cf3b2d); color: #fff; font-size: 1.1em; font-weight: 700; box-shadow: 0 0.2em 0 #8e2219; font-size: 1.45em; }
+.sh-btnwrap { display: flex; flex-direction: column; align-items: center; gap: 0.25em; }
+.sh-buy, .sh-try {
+  width: 9.4em;
+  height: 3.7em;
+  border-radius: 0.55em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25em;
+  color: #fff;
+  font-weight: 700;
+  font-size: 1.15em;
+}
+.sh-buy {
+  border: 0.16em solid #c7ffd0;
+  background:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.07) 0 1px, transparent 1px 8px),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.07) 0 1px, transparent 1px 8px),
+    linear-gradient(#2fa743, #1c8a32);
+  font-size: 1.7em;
+  width: 6.4em;
+  height: 2.5em;
+}
+.sh-buy img { height: 1.15em; }
+.sh-buy.poor { filter: saturate(0.6) brightness(0.85); }
+.sh-buy.equip { font-size: 1.35em; }
+.sh-buy.done { background: rgba(255, 255, 255, 0.12); border-color: rgba(255, 255, 255, 0.35); }
+.sh-buy.shake { animation: sh-shake 0.35s; }
+@keyframes sh-shake { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+.sh-try {
+  border: 0.16em solid #c9dcff;
+  background:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.08) 0 1px, transparent 1px 8px),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.08) 0 1px, transparent 1px 8px),
+    linear-gradient(#25306a, #1a2456);
+  width: 10.8em;
+  height: 3.7em;
+}
+.sh-try svg { width: 2.4em; height: 2.4em; }
+.sh-buy:active, .sh-try:active, .sh-x:active { transform: translateY(2px); }
+.sh-lbl { font-weight: 700; font-size: 1.25em; text-shadow: 0 1px 2px #000; white-space: nowrap; }
+.sh-toast { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); padding: 0.5em 1.2em; border-radius: 0.6em; background: rgba(20, 28, 48, 0.92); font-weight: 600; font-size: 1.1em; opacity: 0; max-width: 80vw; text-align: center; }
+.sh-toast.on { animation: sh-toast 2.6s ease-out forwards; }
+@keyframes sh-toast { 0% { opacity: 0; transform: translate(-50%, 8px); } 10% { opacity: 1; transform: translate(-50%, 0); } 80% { opacity: 1; } 100% { opacity: 0; } }
+
+/* --- Phones ---------------------------------------------------------------------------------------------- */
+@media (max-height: 500px) {
+  .shop { --u: clamp(9px, 2.5vmin, 12px); }
+  .sh-left { top: 18%; width: 17em; }
+  .sh-item { grid-template-columns: 3.2em 1fr 1.4em; gap: 0.4em; padding: 0.35em 0.4em; }
+  .sh-item img { width: 3.2em; height: 2.3em; }
+  .sh-item .nm { font-size: 1em; }
+  .sh-chart { display: none !important; }
+}
+/* Portrait (phones and tall windows): name card on top, catalogue above the bottom bar. */
+@media (max-aspect-ratio: 1/1) {
+  .shop { --u: clamp(9px, 2.9vmin, 15px); }
+  .sh-left { top: auto; height: 34%; bottom: calc(var(--safe-b) + 9.8em); left: 0.7em; right: 0.7em; width: auto; flex-direction: row; }
+  .sh-tabs { grid-template-columns: 1fr; grid-auto-rows: 3.6em; width: 3.6em; }
+  .sh-info { top: 7.4em; bottom: auto; left: 0.7em; right: 0.7em; width: auto; flex-direction: row; align-items: stretch; }
+  .sh-card { flex: 1; }
+  .sh-chart { width: 10em; flex: none; }
+  .sh-bar { gap: 0.7em; padding: 0.2em 1em 0.5em; }
+}
