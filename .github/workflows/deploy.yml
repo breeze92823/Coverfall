@@ -58,6 +58,11 @@ jobs:
           else
             npm run build:dev
           fi
+        # GameAnalytics keys (src/analytics.js); unset = analytics off. The SDK ships both keys in
+        # the client bundle by design, so a repo variable is fine for either.
+        env:
+          VITE_GA_GAME_KEY: ${{ vars.GA_GAME_KEY || secrets.GA_GAME_KEY }}
+          VITE_GA_SECRET_KEY: ${{ vars.GA_SECRET_KEY || secrets.GA_SECRET_KEY }}
 
       - name: Zip build
         run: cd dist && zip -r ../build.zip . && cd ..

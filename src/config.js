@@ -384,12 +384,12 @@ export const HUB = {
   maxPlayersMobile: 4,
   tapSlop: 9, // px a tap may move and still count as a tap (not a camera drag)
 }
-// Matchmaking: real players only (no bots). The server (backend src/matchmaking.ts) queues players
-// for one or more team sizes (Quick Play = any), starts a match once 2 x teamSize real players wait
-// for one size, then runs the map vote (mapPickTime s, backend MAP_PICK_MS) and referees the rounds.
-// Few players online: the mode buttons show who waits where, and while searching the hub hints at a
-// mode where others wait; after hintDelay s a hint that would start a match right away pops up.
-export const MATCHMAKING = { mapPickTime: 20, hintDelay: 15 }
+// Matchmaking: real players only (no bots), no mode to pick. Play joins the server's one lobby
+// (backend src/matchmaking.ts), which starts the biggest fair match it can: a full 3v3 at once, else
+// the biggest one (3v3 > 2v2 > 1v1) lobbyFill s after any match became possible (backend
+// LOBBY_FILL_MS; the server sends the real countdown, this is for help text). Then the map vote
+// (mapPickTime s, backend MAP_PICK_MS) and the rounds it referees.
+export const MATCHMAKING = { mapPickTime: 20, lobbyFill: 25 }
 // Arena themes (mapgen.js MAP_THEMES): same layout, different look. 'random' picks one.
 export const MAPS = [
   { id: 'forest', name: 'Forest' },
@@ -473,6 +473,23 @@ export const LEVEL = { xpPerKill: 10, xpPerRound: 25, xpPerMatch: 20, xpPerWin: 
 export function levelOf(stats) {
   const xp = stats.kills * LEVEL.xpPerKill + stats.roundsWon * LEVEL.xpPerRound + stats.matches * LEVEL.xpPerMatch + stats.matchWins * LEVEL.xpPerWin
   return 1 + Math.floor(Math.sqrt(xp / LEVEL.base))
+}
+
+// --- Analytics (analytics.js: GameAnalytics JS SDK) ---------------------------------------------
+// Keys come from the GameAnalytics game settings page via .env (VITE_GA_GAME_KEY / VITE_GA_SECRET_KEY);
+// without them analytics is off. The FTUE funnel (new players only) sends each step once per device
+// as a design event `FTUE:<step>` with the seconds since the first visit as its value.
+export const ANALYTICS = {
+  gameKey: import.meta.env.VITE_GA_GAME_KEY || '',
+  secretKey: import.meta.env.VITE_GA_SECRET_KEY || '',
+  build: '1.0.0',
+  infoLog: import.meta.env.DEV, // SDK logs in the console on dev builds
+  storageKey: 'coverfall.ftue',
+  // Funnel steps, in order (dashboard funnel = these design events).
+  ftue: ['01_Loaded', '02_Queued', '03_MatchFound', '04_MatchStarted', '05_FirstRound', '06_MatchFinished', '07_SecondMatch'],
+  ftueMaxDays: 7, // steps reached later than this after the first visit no longer count
+  saveWait: 10000, // ms to wait for the server save before deciding new vs returning
+  stopAfter: 30000, // ms hidden before the GA session ends (short tab switches keep it)
 }
 
 // --- Game server (net.js; the backend is C:\ThreeJS\Coverfall\Coverfall-backend) -----------------

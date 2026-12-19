@@ -33,7 +33,7 @@ let match = {}
 const MATCH_MESSAGES = {
   queue: 'onQueue', matchFound: 'onFound', matchStart: 'onStart', round: 'onRound', roundEnd: 'onRoundEnd',
   matchEnd: 'onMatchEnd', matchCancelled: 'onCancelled', left: 'onLeft',
-  queueCounts: 'onCounts', queueHint: 'onHint',
+  queueCounts: 'onCounts',
 }
 
 export function onChange(fn) {
@@ -404,10 +404,8 @@ function send(type, msg) {
     // Dropped: onLeave handles it.
   }
 }
-// sizes: the team sizes to search at once, e.g. [1, 2, 3] = Quick Play (the first that fills wins).
-export const queue = (sizes) => send('queue', { teamSize: sizes })
-// Also search one more size (the hint's button), keeping the place in the other queues.
-export const queueAdd = (teamSize) => send('queueAdd', { teamSize })
+// Join the lobby: the server picks the match size (the biggest it can make).
+export const queue = () => send('queue', {})
 export const unqueue = () => send('unqueue', {})
 export const vote = (map) => send('vote', { map })
 export const leaveMatch = () => send('leaveMatch', {})

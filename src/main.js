@@ -1,4 +1,5 @@
 import { ACESFilmicToneMapping, Clock, PCFSoftShadowMap, PerspectiveCamera, Scene, SRGBColorSpace, Vector2, WebGLRenderer } from 'three'
+import * as analytics from './analytics.js'
 import * as audio from './audio.js'
 import * as bloxity from './bloxity.js'
 import { CAMERA, COARSE_POINTER, FX, GROUND_Y, graphicsPreset, ITEMS, levelOf, MAPS, RENDER, SLOTS, TOUCH } from './config.js'
@@ -23,6 +24,7 @@ import { VoxelWorld } from './voxels.js'
 // 'mapselect' (the full-screen map vote; the 3D view is hidden, so map thumbnails render then)
 // and 'match' (game.js, also the Firing Range practice).
 bloxity.init()
+analytics.init()
 const settings = {
   sensitivity: 1,
   music: audio.getVolume('music'),
@@ -143,10 +145,8 @@ const hubUi = createHubUi({
   // Matches are real players only (net.js / the server's matchmaker).
   canQueue: () => net.canQueue(),
   reconnect: () => net.reconnect(),
-  queue: (sizes) => net.queue(sizes),
-  queueAdd: (teamSize) => net.queueAdd(teamSize),
+  queue: () => net.queue(),
   unqueue: () => net.unqueue(),
-  alert: () => audio.ui('mission'),
   // Parties: invite players on this server, accept / decline, join by code, pick sides, private match.
   myId: () => net.myId(),
   partyInvite: (id) => net.partyInvite(id),
@@ -254,17 +254,27 @@ net.onChange((s) => {
   if (view === 'hub') hub.setBoard(s, { name: playerName(), stats: game.stats, coins: game.coins })
 })
 hubUi.setNet(net.state)
-net.start({ snapshot: () => game.snapshot(), hydrate: (doc) => game.hydrate(doc), reset: () => game.reset() })
+net.start({
+  snapshot: () => game.snapshot(),
+  hydrate: (doc) => {
+    analytics.saveLoaded(doc) // new vs returning player for the FTUE funnel
+    game.hydrate(doc)
+  },
+  reset: () => game.reset(),
+})
 // --- Matches against real players (the server queues, runs the vote and referees the rounds) -------
 let lobby = null // the server's matchFound while this player is in a match
 net.setMatchHandlers({
-  onQueue: (q) => hubUi.queueStatus(q),
-  onCounts: (m) => hubUi.queueCounts(m?.counts),
-  onHint: (m) => hubUi.queueHint(m),
+  onQueue: (q) => {
+    if (q?.count > 0) analytics.ftue('02_Queued') // solo or with a party (the server's ticket)
+    hubUi.queueStatus(q)
+  },
+  onCounts: (m) => hubUi.queueCounts(m),
   onFound: (m) => {
     if (!m || !Array.isArray(m.players) || view === 'match') return
     if (view === 'shop') closeShop()
     lobby = m
+    analytics.ftue('03_MatchFound')
     hubUi.cancelSearch(true)
     hubUi.closeModal()
     openMapSelect(m)
@@ -275,20 +285,23 @@ net.setMatchHandlers({
     startMatch({ teamSize: lobby.teamSize, map: m.map, online: { you: lobby.you, players, private: !!lobby.private } })
   },
   onRound: (m) => view === 'match' && game.netRound(m?.n, m?.score),
-  onRoundEnd: (m) => view === 'match' && game.netRoundEnd(m?.winner, m?.score),
+  onRoundEnd: (m) => {
+    if (view !== 'match') return
+    analytics.ftue('05_FirstRound')
+    game.netRoundEnd(m?.winner, m?.score)
+  },
   onMatchEnd: (m) => {
     if (view === 'match' && game.online) game.netMatchEnd(m?.winner, m?.score, !!m?.forfeit)
     lobby = null
   },
   onCancelled: (m) => {
-    const size = lobby?.teamSize
     lobby = null
     if (view !== 'mapselect') return
     enterHub()
     if (m?.private) hubUi.toast('A player left: private match cancelled')
     else {
-      hubUi.toast('A player left the vote: back in the queue')
-      hubUi.requeued(size)
+      hubUi.toast('A player left the vote: back in the lobby')
+      hubUi.requeued()
     }
   },
   onPartyError: (text) => text && hubUi.toast(text),
@@ -310,6 +323,8 @@ net.setMatchHandlers({
   },
 })
 game.onMatchEnd = (info) => {
+  if (game.online) analytics.ftue('06_MatchFinished')
+  analytics.matchEnd(info.win, info.score?.[game.player?.team ?? 0])
   net.setStatus(false)
   net.flush()
   setPlaying(false)
@@ -404,7 +419,13 @@ function startMatch(opts) {
   const o = { ...opts, map }
   view = 'match'
   sky.setHooks(!!MAP_THEMES[map].hooks)
+  analytics.matchQuit() // a Firing Range restart ends the previous one
   game.startMatch(o, playerName())
+  analytics.matchStart(o)
+  if (o.online) {
+    analytics.ftue('07_SecondMatch') // only once 06_MatchFinished was reached
+    analytics.ftue('04_MatchStarted')
+  }
   net.setStatus(true, o.practice ? 0 : o.teamSize)
   setPlaying(true)
   hud.relayout()
@@ -414,6 +435,7 @@ function startMatch(opts) {
 
 // leave: tell the server this player quit a match still running (the others see them go).
 function toMenu(leave = true) {
+  analytics.matchQuit() // left before the end (no-op after a finished match)
   if (leave && game.online && game.state !== 'matchEnd') net.leaveMatch()
   lobby = null
   net.setStatus(false)
@@ -551,6 +573,7 @@ renderer.setAnimationLoop(() => {
   if (first) {
     first = false
     bloxity.notifyFirstFrame()
+    analytics.ftue('01_Loaded')
   }
   frames++
   fpsT += dt
