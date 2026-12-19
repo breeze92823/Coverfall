@@ -163,7 +163,7 @@ const hubUi = createHubUi({
     lobby = null
     enterHub()
   },
-  practice: () => startMatch({ practice: true, map: 'yard', teamSize: 1 }),
+  practice: () => startMatch({ practice: true, map: 'railyard', teamSize: 1 }),
   giftWait: () => game.giftWait(),
   claimGift: () => {
     const n = game.claimGift()
@@ -188,7 +188,7 @@ const shop = createShop({
   // "Try out for free": the Firing Range with that item in its slot.
   tryOut: (id) => {
     closeShop()
-    startMatch({ practice: true, map: 'yard', teamSize: 1, trial: id })
+    startMatch({ practice: true, map: 'railyard', teamSize: 1, trial: id })
   },
   close: () => closeShop(),
 })

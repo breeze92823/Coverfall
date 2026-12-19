@@ -91,17 +91,7 @@ for (const [i, c] of ['#ff4b4b', '#ff9b2f', '#ffe14a', '#4bd65a', '#3f9bff', '#a
 addBlock('ORANGEPOST', block('#f39a2a', PAT.corrugated, 170, 'metal'))
 addBlock('COUNTER', block('#e6e9ee', PAT.plain, 170, 'concrete'))
 addBlock('GOLDTRIM', block('#ffc531', PAT.plain, 170, 'metal'))
-// Map themes
-addBlock('GRASS', like(B.FLOOR, '#67b043', PAT.grass))
-addBlock('DIRT', like(B.EDGE, '#7a5636', PAT.plain))
-addBlock('LOG', like(B.CRANE, '#6e4a2a', PAT.wood))
-addBlock('CABIN', like(B.RED, '#b07445', PAT.wood))
-addBlock('CABIN2', like(B.BLUE, '#8a5733', PAT.wood))
-addBlock('LEAVES_O', block('#e8892a', PAT.leaves, 14, 'wood'))
-addBlock('LEAVES_Y', block('#f2c53a', PAT.leaves, 14, 'wood'))
-addBlock('LEAVES_G', block('#3f8f3a', PAT.leaves, 14, 'wood'))
-addBlock('MOSSROOF', like(B.ROOF, '#55753a', PAT.leaves))
-addBlock('RAILW', like(B.RAIL, '#7a5434'))
+// Railyard
 addBlock('BALLAST', like(B.FLOOR, '#8b8478', PAT.asphalt))
 addBlock('TIE', like(B.FLOOR, '#6a4a30', PAT.wood))
 addBlock('IRON', like(B.FLOOR, '#5f6670', PAT.plate))
@@ -109,26 +99,24 @@ addBlock('CAR_BROWN', like(B.RED, '#8e4b2c'))
 addBlock('CAR_GREEN', like(B.BLUE, '#2f6b4f'))
 addBlock('CAR_SLATE', like(B.TEAL, '#5b7183'))
 addBlock('CAR_RUST', like(B.SALMON, '#a65a31'))
-addBlock('ASPHALT', like(B.FLOOR, '#50555e', PAT.asphalt))
-addBlock('ROADLINE', like(B.FLOOR, '#f4c430', PAT.plain))
-addBlock('ZEBRA', like(B.FLOOR, '#eef0f2', PAT.plain))
-addBlock('BUILD', like(B.BLUE, '#e6e1d6', PAT.panel))
-addBlock('BUILD2', like(B.SALMON, '#efd8a6', PAT.panel))
-addBlock('SIGNAL', like(B.CRANE, '#3b414a', PAT.panel))
-addBlock('MOSS', like(B.FLOOR, '#5d7a38', PAT.grass))
-addBlock('BOG', like(B.EDGE, '#4a4130', PAT.wood))
-addBlock('SHACK', like(B.RED, '#6b5236', PAT.wood))
-addBlock('SHACK2', like(B.BLUE, '#56643c', PAT.wood))
-addBlock('SHACK3', like(B.TEAL, '#4e6b5a', PAT.wood))
-addBlock('THATCH', like(B.ROOF, '#9a8448', PAT.hay))
-addBlock('BARN', like(B.RED, '#b8322a', PAT.wood))
-addBlock('BARN2', like(B.SALMON, '#c4473a', PAT.wood))
-addBlock('HAY', like(B.BLUE, '#e2c15a', PAT.hay))
-addBlock('HAY2', like(B.TEAL, '#d1aa45', PAT.hay))
-addBlock('WHITEWOOD', like(B.SHED, '#f1eee6', PAT.wood))
-addBlock('BARNROOF', like(B.ROOF, '#5b6068', PAT.corrugated))
-addBlock('DARKWOOD', like(B.WINDOW, '#4a3322', PAT.wood))
-addBlock('FENCE', like(B.EDGE, '#f2efe6', PAT.wood))
+// Demolition Site (its own layout, mapgen.js buildDemolition): construction blocks, most of them
+// weak on purpose so columns, scaffold poles and the crane cable can be shot out.
+addBlock('SITEDECK', like(B.FLOOR, '#a39b8b', PAT.asphalt))
+addBlock('SLAB', block('#bdb8ae', PAT.panel, 70, 'concrete'))
+addBlock('COLUMN', block('#d4cfc4', PAT.plain, 52, 'concrete'))
+addBlock('BLOCKWALL', block('#9ea4a9', PAT.masonry, 26, 'brick'))
+addBlock('REBAR', block('#8a4f2f', PAT.plain, 10, 'metal', { solid: false, bullet: false, opaque: false }))
+addBlock('GUARD', like(B.RAIL, '#f08a1c'))
+addBlock('SCAFF', block('#aab4bf', PAT.plain, 20, 'metal', { opaque: false }))
+addBlock('PLANK', block('#c99a5b', PAT.wood, 16, 'wood'))
+addBlock('LATTICE', block('#f6c614', PAT.rail, 150, 'metal', { opaque: false }))
+addBlock('CABLE', block('#24272d', PAT.plain, 8, 'metal', { solid: false, opaque: false }))
+addBlock('GIRDER', block('#cf5a2c', PAT.plate, 80, 'metal'))
+addBlock('SAND', block('#d8b56c', PAT.asphalt, 12, 'wood'))
+addBlock('PIPE', block('#9b968c', PAT.plain, 60, 'concrete'))
+addBlock('DOZER', block('#f2b01e', PAT.panel, 120, 'metal'))
+addBlock('TRACK', block('#2f3238', PAT.plate, 150, 'metal'))
+addBlock('SKIP', block('#e8742a', PAT.corrugated, 60, 'metal'))
 
 // --- Teams + match (game.js) ---------------------------------------------------
 export const TEAMS = [
@@ -403,14 +391,10 @@ export const HUB = {
 // LOBBY_FILL_MS; the server sends the real countdown, this is for help text). Then the map vote
 // (mapPickTime s, backend MAP_PICK_MS) and the rounds it referees.
 export const MATCHMAKING = { mapPickTime: 20, lobbyFill: 25 }
-// Arena themes (mapgen.js MAP_THEMES): same layout, different look. 'random' picks one.
+// Arenas (mapgen.js MAP_THEMES): Railyard (the container-yard layout) and Demolition Site. 'random' picks one.
 export const MAPS = [
-  { id: 'forest', name: 'Forest' },
   { id: 'railyard', name: 'Railyard' },
-  { id: 'crosswalk', name: 'Crosswalk' },
-  { id: 'swamp', name: 'Swamp' },
-  { id: 'farmyard', name: 'Farmyard' },
-  { id: 'yard', name: 'Container Yard' },
+  { id: 'demolition', name: 'Demolition Site' },
 ]
 // Free Rewards gift in the hub: Gold Bricks every few hours (earned currency, never premium).
 export const FREE_REWARD = { amount: 40, everyMs: 4 * 60 * 60 * 1000 }

@@ -152,7 +152,7 @@ export class Game {
     this.giftAt = 0
     this.practice = false // Firing Range: the player alone vs targets
     this.casual = false // a private party match: no Gold Bricks, stats, streak or missions
-    this.mapId = 'yard'
+    this.mapId = 'railyard'
     this.corpses = [] // soldiers whose gibs are still settling after a practice respawn
     this.smokes = [] // Smoke Canister clouds { x, y, z, t }
     this.deploys = [] // Crossbow Turrets and Cannons
@@ -222,7 +222,7 @@ export class Game {
     this.practice = !!opts.practice || !opts.online
     this.online = this.practice ? null : opts.online
     this.casual = !!this.online?.private
-    this.mapId = opts.map || 'yard'
+    this.mapId = opts.map || 'railyard'
     for (const f of this.fighters) this.disposeFighter(f)
     this.fighters = []
     this.byId = new Map()
