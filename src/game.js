@@ -366,6 +366,9 @@ export class Game {
         if (!f.alive) return
         const by = e.by && e.by === this.link?.myId?.() ? this.player : this.byId.get(e.by) ?? null
         this.kill(f, by, typeof e.w === 'string' ? e.w : 'rifle', !!e.h, num(e.x) ? e.x : 0, num(e.z) ? e.z : 0)
+      } else if (e.k === 'spawn') {
+        if (f.alive || this.state !== 'live') return
+        this.respawnFighter(f)
       } else if (e.k === 'proj') {
         if (!f.alive || !PROJECTILES[e.kind] || !vec3(e.p) || !vec3(e.v)) return
         this.launchAt(f, e.kind, typeof e.tag === 'string' ? e.tag : e.kind, e.p[0], e.p[1], e.p[2], e.v[0], e.v[1], e.v[2])
@@ -413,6 +416,7 @@ export class Game {
     }
     if (turret) audio.throwWhoosh()
     else {
+      f.shieldT = 0
       f.soldier.fired()
       f.reveal = 1.4
       audio.gunshot(m, false)
@@ -451,7 +455,10 @@ export class Game {
     const counts = [0, 0]
     for (const f of this.fighters) {
       const n = counts[f.team]++
-      const [sx, sz] = SPAWNS[(this.online ? f.spawnSlot : n) % SPAWNS.length]
+      f.spawnIdx = (this.online ? f.spawnSlot : n) % SPAWNS.length
+      f.lives = MATCH.lives
+      f.respawns = 0
+      const [sx, sz] = SPAWNS[f.spawnIdx]
       this.spawnFighter(f, sx, sz)
     }
     this.spectate = null
@@ -525,6 +532,43 @@ export class Game {
     f.reveal = 0
     f.lastAttacker = null
     f.refillT = 0
+    f.shieldT = 0
+  }
+
+  // A fighter with a life left comes back at their spawn mid-round (MATCH.lives). The bricks and
+  // TNT they already used stay used; a short spawn shield stops them being shot on arrival.
+  respawnFighter(f) {
+    const bricks = f.bricks
+    const tnt = f.tnt
+    const [sx, sz] = SPAWNS[f.spawnIdx ?? 0]
+    this.spawnFighter(f, sx, sz)
+    f.bricks = bricks
+    f.tnt = tnt
+    f.respawns = (f.respawns ?? 0) + 1
+    f.shieldT = MATCH.spawnShield
+    if (!f.isPlayer) return
+    this.send({ k: 'spawn' })
+    this.spectate = null
+    this.killer = null
+    this.hud.spectating(null)
+    this.vm.setSlot(0)
+    this.touch?.reset()
+    this.recoilAcc = 0
+    this.heat = 0
+    const pay = this.lifePay(COINS.killByLife)
+    this.hud.toast(f.lives > 1 ? 'Redeployed' : `Redeployed: last life (kills pay ${pay})`, '')
+  }
+
+  // What this player's kill / round win pays now: less after each respawn this round.
+  lifePay(table) {
+    return table[Math.min(this.player.respawns ?? 0, table.length - 1)]
+  }
+
+  // This player's respawn timer (a real match, not the Firing Range).
+  updateRespawn() {
+    const f = this.player
+    if (f.alive || !(f.lives > 0)) return
+    if (this.time - f.deathT >= MATCH.respawn) this.respawnFighter(f)
   }
 
   // Firing Range: targets sway on their spot and come back after a hit; the player respawns too
@@ -605,7 +649,7 @@ export class Game {
     this.hud.setScore(this.score[0], this.score[1])
     if (winner === mine) {
       this.hud.banner('ROUND WON', `${this.score[0]} - ${this.score[1]}`, 'gold', MATCH.roundEndDelay)
-      this.addCoins(COINS.perRoundWin, 'Round won')
+      this.addCoins(this.lifePay(COINS.roundWinByLife), 'Round won')
       this.bump('roundsWon')
       this.progress('rounds', 1)
       audio.fanfare(true)
@@ -798,21 +842,25 @@ export class Game {
     } else if (this.state === 'live' && this.practice) {
       this.updatePractice(dt)
     } else if (this.state === 'live' && this.online) {
-      // The server ends the round (everyone on a team down, or time up).
+      // The server ends the round (everyone on a team down with no lives left, or time up).
+      this.updateRespawn()
       this.roundTime = Math.max(0, this.roundTime - dt)
       this.hud.setTimer(this.roundTime)
     } else if (this.state === 'live') {
+      this.updateRespawn()
       this.roundTime -= dt
       this.hud.setTimer(this.roundTime)
       const alive = [0, 0]
       const hp = [0, 0]
+      const left = [0, 0] // still in the round: standing, or a life left to come back with
       for (const f of this.fighters) {
+        if (f.alive || f.lives > 0) left[f.team]++
         if (f.alive) {
           alive[f.team]++
           hp[f.team] += f.hp
         }
       }
-      if (!alive[0] || !alive[1]) this.endRound(alive[0] ? 0 : alive[1] ? 1 : -1)
+      if (!left[0] || !left[1]) this.endRound(left[0] ? 0 : left[1] ? 1 : -1)
       else if (this.roundTime <= 0) this.endRound(alive[0] !== alive[1] ? (alive[0] > alive[1] ? 0 : 1) : hp[0] !== hp[1] ? (hp[0] > hp[1] ? 0 : 1) : -1)
     } else if (this.state === 'roundEnd' && !this.online) {
       this.stateT -= dt
@@ -870,6 +918,7 @@ export class Game {
 
   // --- Fighters --------------------------------------------------------------------------
   updateFighter(f, dt, freeze) {
+    if (f.shieldT > 0) f.shieldT -= dt
     if (f.remote) return this.updateRemote(f, dt)
     if (f.isPlayer) this.playerInput(f, dt, freeze)
     if (!f.alive) return
@@ -1212,6 +1261,7 @@ export class Game {
     const gun = f.kit.gun
     if (f.burstLeft > 0) f.burstLeft--
     f.fireCd = gun.burst && f.burstLeft <= 0 ? gun.burstGap : gun.fireInterval
+    f.shieldT = 0
     f.mag--
     const spread = this.currentSpread(f)
     f.spread = Math.min(gun.spreadMax, f.spread + gun.spreadPerShot)
@@ -1364,6 +1414,7 @@ export class Game {
 
   applyDamage(target, amount, attacker, dx, dz, head, weapon) {
     if (!target.alive || this.state === 'countdown' || this.state === 'matchEnd') return
+    if (target.shieldT > 0) return // just respawned
     // Another real player: only damage this player deals counts, and it is sent to them (their
     // client takes the health off and reports the death).
     if (target.remote) {
@@ -1412,6 +1463,7 @@ export class Game {
     target.alive = false
     target.hp = 0
     target.deathT = this.time
+    if (!this.practice) target.lives = Math.max(0, (target.lives ?? 1) - 1)
     target.stats.deaths++
     if (target.isPlayer && !this.practice) this.bump('deaths')
     const p = target.body.pos
@@ -1426,7 +1478,7 @@ export class Game {
       this.hud.toast(`ELIMINATED ${target.name}`, 'kill')
       audio.killConfirm()
       if (!this.practice) {
-        this.addCoins(COINS.perKill, 'Elimination')
+        this.addCoins(this.lifePay(COINS.killByLife), 'Elimination')
         this.progress('elims', 1)
       }
     }
@@ -1438,6 +1490,7 @@ export class Game {
       this.camPitch = -0.35
       this.killer = by
       this.hud.toast(by ? `Eliminated by ${by.name}` : 'You were eliminated', 'kill')
+      if (!this.practice && target.lives > 0) this.hud.toast(`${target.lives} ${target.lives === 1 ? 'life' : 'lives'} left this round`, '')
     }
     if (target.marker) target.marker.visible = false
     if (target.tag) target.tag.visible = false
@@ -2058,7 +2111,9 @@ export class Game {
     } else {
       this.vm.rig.visible = false
       if (this.spectate && !this.spectate.alive) this.spectate = null
-      if (!this.spectate && this.time - f.deathT > 2.2) this.nextSpectate()
+      const respawning = !this.practice && f.lives > 0 && this.state === 'live'
+      if (respawning) this.spectate = null
+      else if (!this.spectate && this.time - f.deathT > 2.2) this.nextSpectate()
       const t = this.spectate
       let px
       let py
@@ -2078,7 +2133,8 @@ export class Game {
           const want = Math.atan2(-(k.x - px), -(k.z - pz))
           this.camYaw += angDiff(want, this.camYaw) * Math.min(1, dt * 2.5)
         }
-        this.hud.spectating(null)
+        if (respawning) this.hud.status(`Redeploying in ${Math.max(1, Math.ceil(MATCH.respawn - (this.time - f.deathT)))}...`)
+        else this.hud.spectating(null)
       }
       // Orbit behind the target, pulled in by walls.
       const back = dirFromAngles(this.camYaw, this.camPitch, _v).negate()

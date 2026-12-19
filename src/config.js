@@ -144,6 +144,12 @@ export const MATCH = {
   countdown: 3, // s frozen before each round
   roundEndDelay: 3.6, // s of banner before the next round
   defaultTeamSize: 2,
+  // Lives per round: a fighter who still has a life left comes back at their spawn after
+  // `respawn` s instead of spectating (the server's LIVES_PER_ROUND / RESPAWN_MS). A team loses the
+  // round once nobody on it is standing and nobody has a life left.
+  lives: 2,
+  respawn: 4, // s
+  spawnShield: 1.5, // s of no damage after a respawn (ends early on firing)
 }
 // Blue spawns (metres; orange is the same rotated 180 degrees about the arena centre).
 export const SPAWNS = [
@@ -342,7 +348,14 @@ export const MISSIONS = [
   { id: 'blocks', label: 'Break Blocks', goal: 150, reward: 75, icon: 'block' },
   { id: 'rounds', label: 'Win Rounds', goal: 3, reward: 100, icon: 'trophy' },
 ]
-export const COINS = { perKill: 10, perRoundWin: 25, perMatchWin: 60 }
+export const COINS = {
+  perKill: 10,
+  perRoundWin: 25,
+  perMatchWin: 60,
+  // After a respawn the rest of the round pays less (index = respawns used this round).
+  killByLife: [10, 7],
+  roundWinByLife: [25, 15],
+}
 // The earned currency is shown as Gold Bricks (saved as `coins`). Never premium currency.
 export const CURRENCY = { name: 'Gold Bricks', one: 'Gold Brick' }
 

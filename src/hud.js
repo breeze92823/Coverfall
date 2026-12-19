@@ -395,8 +395,12 @@ export function createHud(handlers) {
         .join('')}${done ? `<div class="done">&#10004; ${done} completed</div>` : ''}`
     },
     spectating(name) {
-      spectate.classList.toggle('on', !!name)
-      if (name) spectate.textContent = `Spectating ${name}`
+      this.status(name ? `Spectating ${name}` : null)
+    },
+    // The line under the crosshair while down: who you're watching, or the redeploy countdown.
+    status(text) {
+      spectate.classList.toggle('on', !!text)
+      if (text && spectate.textContent !== text) spectate.textContent = text
     },
     hint(text) {
       if (hint.textContent !== text) hint.textContent = text
