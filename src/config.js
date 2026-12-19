@@ -1,7 +1,7 @@
 // Every tunable constant lives here; the rest of src/ holds no theme values.
 
 // --- Identity -------------------------------------------------------------
-export const GAME_SLUG = 'Coverfall' // slug registered on bloxity.io
+export const GAME_SLUG = 'coverfall' // slug registered on bloxity.io (lowercase: the matchmaker's /v1/play/<slug> is case-sensitive)
 export const GAME_TITLE = 'Coverfall'
 
 // Forces the Bloxity SDK and avatar CDN to be treated as unavailable (see .env.example).
