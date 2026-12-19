@@ -76,13 +76,16 @@ function setSetting(key, value) {
 const hud = createHud({
   settings,
   click: () => audio.ui('click'),
-  // Play again: back to the hub and into the queue for another match against real players.
+  // Play again: back to the hub and into the queue for another match against real players. After a
+  // private match the party card opens (the leader starts the next one); a party member waits for
+  // their leader.
   again: () => {
-    if (game.practice) startMatch(game.opts)
-    else {
-      toMenu()
-      hubUi.search()
-    }
+    if (game.practice) return startMatch(game.opts)
+    const priv = game.casual
+    toMenu()
+    if (priv) hubUi.openParty()
+    else if (net.partyFollower()) hubUi.toast('Waiting for your party leader to start the next match')
+    else hubUi.search()
   },
   toMenu: () => toMenu(),
   resume: () => resume(),
@@ -111,6 +114,16 @@ const hubUi = createHubUi({
   canQueue: () => net.canQueue(),
   queue: (teamSize) => net.queue(teamSize),
   unqueue: () => net.unqueue(),
+  // Parties: invite players on this server, accept / decline, join by code, pick sides, private match.
+  myId: () => net.myId(),
+  partyInvite: (id) => net.partyInvite(id),
+  partyAccept: (id) => net.partyAccept(id),
+  partyDecline: (id) => net.partyDecline(id),
+  partyJoin: (code) => net.partyJoin(code),
+  partyLeave: () => net.partyLeave(),
+  partyKick: (id) => net.partyKick(id),
+  partySide: (team, id) => net.partySide(team, id),
+  partyStart: () => net.partyStart(),
   vote: (map) => net.vote(map),
   leaveMapSelect: () => {
     net.leaveMatch()
@@ -206,7 +219,7 @@ net.setMatchHandlers({
   onStart: (m) => {
     if (!lobby || m?.id !== lobby.id) return
     const players = lobby.players.map((p) => ({ id: p.id, name: p.name, team: p.team, slot: p.slot }))
-    startMatch({ teamSize: lobby.teamSize, map: m.map, online: { you: lobby.you, players } })
+    startMatch({ teamSize: lobby.teamSize, map: m.map, online: { you: lobby.you, players, private: !!lobby.private } })
   },
   onRound: (m) => view === 'match' && game.netRound(m?.n, m?.score),
   onRoundEnd: (m) => view === 'match' && game.netRoundEnd(m?.winner, m?.score),
@@ -214,12 +227,20 @@ net.setMatchHandlers({
     if (view === 'match' && game.online) game.netMatchEnd(m?.winner, m?.score, !!m?.forfeit)
     lobby = null
   },
-  onCancelled: () => {
+  onCancelled: (m) => {
+    const size = lobby?.teamSize
     lobby = null
     if (view !== 'mapselect') return
     enterHub()
-    hubUi.toast('A player left the vote: back in the queue')
-    hubUi.requeued()
+    if (m?.private) hubUi.toast('A player left: private match cancelled')
+    else {
+      hubUi.toast('A player left the vote: back in the queue')
+      hubUi.requeued(size)
+    }
+  },
+  onPartyError: (text) => text && hubUi.toast(text),
+  onInvite: () => {
+    if (view === 'hub') audio.ui('mission')
   },
   onLeft: (m) => view === 'match' && game.netLeft(m?.id),
   onState: (id, s) => view === 'match' && game.netState(id, s),

@@ -1,7 +1,7 @@
 // Every tunable constant lives here; the rest of src/ holds no theme values.
 
 // --- Identity -------------------------------------------------------------
-export const GAME_SLUG = 'coverfall' // slug registered on bloxity.io
+export const GAME_SLUG = 'Coverfall' // slug registered on bloxity.io
 export const GAME_TITLE = 'Coverfall'
 
 // Forces the Bloxity SDK and avatar CDN to be treated as unavailable (see .env.example).
@@ -135,6 +135,9 @@ export const TEAMS = [
   { name: 'Blue', color: '#2f86ff', dark: '#1b4f9c', light: '#8fc3ff', xray: '#59a8ff' },
   { name: 'Orange', color: '#ff7a1f', dark: '#a8460c', light: '#ffc08a', xray: '#ff6a1a' },
 ]
+// Parties (server constants.ts PARTY_MAX / PARTY_INVITE_MS): friends who queue on one team, or
+// split into two sides for a private match (no Gold Bricks, stats or missions there).
+export const PARTY = { max: 6, inviteMs: 60_000 }
 export const MATCH = {
   roundsToWin: 3,
   roundTime: 100, // s

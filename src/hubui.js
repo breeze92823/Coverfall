@@ -1,10 +1,10 @@
 // Hub UI (pure DOM): the Gold Brick wallet + tip, Beginner Missions, the Play button with its
 // party row, the Missions / Loadout dock, the matchmaking ticket, the full-screen Select Map vote,
-// and the modals (missions, free rewards, match settings, leaderboards, settings,
+// party invites, and the modals (missions, free rewards, party + match settings, leaderboards, settings,
 // the Firing Range prompt). Game state comes in through handlers.state(); actions go out through
 // handlers. Shown while body.in-hub (Select Map while body.in-mapselect).
 import './hubui.css'
-import { CURRENCY, FREE_REWARD, MAPS, MATCH, MATCHMAKING, NET, TEAMS } from './config.js'
+import { CURRENCY, FREE_REWARD, MAPS, MATCH, MATCHMAKING, NET, PARTY, TEAMS } from './config.js'
 import { icon, portrait } from './icons.js'
 
 const $ = (tag, cls = '', html = '') => {
@@ -42,7 +42,10 @@ export function createHubUi(h) {
   const walletNum = wallet.querySelector('span')
   const tip = $('div', 'h-bubble up', `Do <b>missions</b>, earn ${CURRENCY.name.toLowerCase()}!`)
   const ticket = $('div', 'h-ticket')
-  top.append(wallet, tip, ticket)
+  // While searching: a step-by-step guide under the ticket (queue -> players -> map vote -> fight),
+  // the two teams' slots filling up, and the mode switch.
+  const guide = $('div', 'h-mmguide')
+  top.append(wallet, tip, ticket, guide)
 
   // --- Top right: fps + leaderboards + settings ---------------------------------------------------
   const tr = $('div', 'h-tr')
@@ -64,8 +67,10 @@ export function createHubUi(h) {
   const playBtn = btn('h-play', 'Play', () => startSearch('button'))
   const party = $('div', 'h-party')
   const meAvatar = $('div', 'h-avatar', `<img alt="" src="${portrait(TEAMS[0].color, 0, false)}">`)
+  const mates = $('div', 'h-mates') // the other party members' faces
   const plus = btn('h-plus', '+', () => openModal('party'))
-  party.append(meAvatar, plus)
+  plus.title = 'Party & match settings'
+  party.append(meAvatar, mates, plus)
   playRow.append(playBtn, party)
   const dock = $('div', 'h-dock')
   const missionsBtn = btn('h-dockbtn', `<img alt="" src="${icon('clipboard')}"><span>Missions</span><i class="badge"></i>`, () => openModal('missions'))
@@ -77,7 +82,8 @@ export function createHubUi(h) {
   bottom.append(ready, playRow, dock)
 
   const toastBox = $('div', 'h-toasts')
-  root.append(top, tr, missionsEl, bottom, toastBox)
+  const inviteBox = $('div', 'h-invites') // party invites from other players (Accept / Decline)
+  root.append(top, tr, missionsEl, bottom, toastBox, inviteBox)
 
   // --- Modals ----------------------------------------------------------------------------------------
   const modal = $('div', 'h-modal')
@@ -117,7 +123,7 @@ export function createHubUi(h) {
 
   // --- State ---------------------------------------------------------------------------------------
   const opts = { teamSize: MATCH.defaultTeamSize }
-  let mm = null // matchmaking (real players only, the server's queue): { source, t, count, need }
+  let mm = null // matchmaking (real players only, the server's queue): { source, teamSize, t, count, need }
   let pick = null // map vote: { t, total, lobby, chosen }
   let shownCoins = -1
   let missionKey = ''
@@ -125,6 +131,13 @@ export function createHubUi(h) {
   let help = ''
   let prompt = null // the Firing Range card
   let rangeAsk = false
+  const sent = new Map() // invites sent: player id -> time (the button shows Sent for a while)
+  let codeDraft = '' // the party modal's Join-by-code field, kept across redraws
+  let partyKey = ''
+  let inviteKey = ''
+  const myId = () => h.myId?.() ?? ''
+  const inParty = () => !!net?.party
+  const isLeader = () => !net?.party || net.party.leader === myId()
 
   // --- Wallet + missions --------------------------------------------------------------------------
   function refresh() {
@@ -161,7 +174,8 @@ export function createHubUi(h) {
       img.setAttribute('src', pfp)
       img.style.imageRendering = 'auto'
     }
-    if (openName && openName !== 'settings') renderModal(openName)
+    // (Not while typing a party code: a redraw would drop the focus.)
+    if (openName && openName !== 'settings' && !(openName === 'party' && document.activeElement?.closest?.('.pt-join'))) renderModal(openName)
   }
 
   function toast(html) {
@@ -173,6 +187,7 @@ export function createHubUi(h) {
 
   // --- Matchmaking ----------------------------------------------------------------------------------
   // No bots: the server's queue waits until enough real players want the same mode.
+  // In a party only the leader starts it, for the whole party (it always plays on one team).
   function startSearch(source) {
     if (mm || pick) return
     click()
@@ -180,12 +195,34 @@ export function createHubUi(h) {
       toast('Matches need the game server: reconnecting, try again in a moment')
       return
     }
+    if (!isLeader()) {
+      toast('Your party leader starts the match')
+      return
+    }
+    const size = net?.party?.members.length ?? 1
+    if (size > opts.teamSize) {
+      if (size > 3) toast(`A party of ${size} can only play a private match`)
+      else {
+        opts.teamSize = size
+        toast(`Mode set to ${size}v${size} to fit your party`)
+      }
+      if (size > 3) return
+    }
     closeModal()
     hidePrompt()
-    mm = { source, t: 0, count: 1, need: opts.teamSize * 2 }
+    mm = { source, teamSize: opts.teamSize, t: 0, count: size, need: opts.teamSize * 2 }
     root.classList.add('searching')
     h.queue?.(opts.teamSize)
     drawTicket()
+  }
+  // The leader started a private match: the server answers with matchFound (or a partyError).
+  function startPrivate() {
+    click()
+    if (!h.canQueue?.()) {
+      toast('Matches need the game server: reconnecting, try again in a moment')
+      return
+    }
+    h.partyStart?.()
   }
   // matched: the server already took this player out of the queue (into a match).
   function cancelSearch(matched = false) {
@@ -194,7 +231,25 @@ export function createHubUi(h) {
     if (!matched) h.unqueue?.()
     root.classList.remove('searching')
     ticket.innerHTML = ''
+    guide.innerHTML = ''
     tkFill = tkTime = null
+    guideKey = ''
+  }
+  // Switch mode while already searching: the server moves the whole group to the other queue.
+  function switchMode(v) {
+    if (!mm || mm.teamSize === v) return
+    const size = net?.party?.members.length ?? 1
+    if (!isLeader() || size > v) return
+    click()
+    opts.teamSize = v
+    mm.teamSize = v
+    mm.count = size
+    mm.need = v * 2
+    mm.t = 0
+    ticket.innerHTML = ''
+    tkFill = null
+    h.queue?.(v)
+    drawTicket()
   }
   // The ticket is built once per search; each frame only touches the two text nodes that change.
   let tkFill = null
@@ -202,7 +257,7 @@ export function createHubUi(h) {
   function drawTicket() {
     if (!mm) return
     if (!tkFill || !ticket.firstChild) {
-      ticket.innerHTML = `<div class="spinner"></div><div class="tx"><small></small><b>Classic ${opts.teamSize}v${opts.teamSize}</b></div><div class="tm"></div>`
+      ticket.innerHTML = `<div class="spinner"></div><div class="tx"><small></small><b>Classic ${mm.teamSize}v${mm.teamSize}${inParty() ? ' · Party' : ''}</b></div><div class="tm"></div>`
       tkFill = ticket.querySelector('small')
       tkTime = ticket.querySelector('.tm')
       ticket.appendChild(
@@ -216,6 +271,58 @@ export function createHubUi(h) {
     if (tkFill.textContent !== f) tkFill.textContent = f
     const t = clock(mm.t)
     if (tkTime.textContent !== t) tkTime.textContent = t
+    drawGuide()
+  }
+
+  // The matchmaking guide: rebuilt only when the mode, the count, the party or the leader changes.
+  let guideKey = ''
+  function drawGuide() {
+    const party = net?.party
+    const size = party?.members.length ?? 1
+    const leader = isLeader()
+    const key = `${mm.teamSize}|${mm.count}|${mm.need}|${mm.source}|${size}|${leader}|${h.pfp?.() ?? ''}`
+    if (key === guideKey) return
+    guideKey = key
+    const n = mm.teamSize
+    const found = Math.max(size, Math.min(mm.count, mm.need))
+    const left = Math.max(0, mm.need - found)
+    // Your group fills your team first; the other players found fill the rest, alternating sides.
+    const blue = Array(n).fill(null)
+    const orange = Array(n).fill(null)
+    const myPfp = h.pfp?.()
+    const me = /^https?:\/\//.test(myPfp || '') ? esc(myPfp) : portrait(TEAMS[0].color, 0, false)
+    const mates = (party?.members ?? []).filter((p) => p.id !== myId())
+    blue[0] = { label: 'You', src: me, me: true }
+    mates.slice(0, n - 1).forEach((p, i) => {
+      const src = /^https?:\/\//.test(p.pfp || '') ? esc(p.pfp) : portrait(TEAMS[0].color, 2, false)
+      blue[i + 1] = { label: esc(p.name), src }
+    })
+    let others = found - Math.min(size, n)
+    for (let i = 0; others > 0 && i < n * 2; i++) {
+      const side = i % 2 === 0 ? orange : blue
+      const slot = side.indexOf(null)
+      if (slot < 0) continue
+      side[slot] = { label: 'Player', src: portrait(side === blue ? TEAMS[0].color : TEAMS[1].color, 1 + (i % 5), false) }
+      others--
+    }
+    const slotHtml = (s, team) =>
+      s
+        ? `<figure class="sl on${s.me ? ' me' : ''}"><img alt="" src="${s.src}"><figcaption>${s.label}</figcaption></figure>`
+        : `<figure class="sl ${team}"><span>?</span><figcaption>Open</figcaption></figure>`
+    const step = (i, cls, title, sub) => `<div class="st ${cls}"><i>${cls === 'done' ? '&#10004;' : i}</i><b>${title}</b><small>${sub}</small></div>`
+    const leave = mm.source === 'pad' ? 'Step off the pad to leave the queue' : 'Press &times; to leave the queue'
+    guide.innerHTML = `<div class="steps">${step(1, 'done', 'Queue', `Classic ${n}v${n}`)}<em></em>${step(2, 'on', 'Find players', `${found}/${mm.need} found`)}<em></em>${step(3, '', 'Vote map', `${MATCHMAKING.mapPickTime}s, most votes`)}<em></em>${step(4, '', 'Fight', `First to ${MATCH.roundsToWin} rounds`)}</div>
+      <div class="teams"><div class="tm blue"><h4>${TEAMS[0].name} · your team</h4><div class="row">${blue.map((s) => slotHtml(s, 'blue')).join('')}</div></div><b class="vs">VS</b><div class="tm orange"><h4>${TEAMS[1].name}</h4><div class="row">${orange.map((s) => slotHtml(s, 'orange')).join('')}</div></div></div>
+      <p class="cap">${left ? `Waiting for <b>${left}</b> more real player${left > 1 ? 's' : ''} in ${n}v${n}. When every slot is filled, everyone votes on a map.` : 'Every slot filled! Getting the map vote ready...'}</p>`
+    const modes = $('div', 'modes', '<label>Mode</label>')
+    for (const v of [1, 2, 3]) {
+      const off = !leader || size > v
+      const c = btn(`h-chip${v === n ? ' on' : ''}${off ? ' off' : ''}`, `${v}v${v}`, () => !off && switchMode(v))
+      c.title = !leader ? 'Your party leader picks the mode' : size > v ? `Your party has ${size} players` : `Queue for Classic ${v}v${v} instead`
+      modes.appendChild(c)
+    }
+    guide.appendChild(modes)
+    guide.appendChild($('p', 'leave', leave))
   }
 
   // --- Select Map ------------------------------------------------------------------------------------
@@ -233,7 +340,7 @@ export function createHubUi(h) {
     const side = (team) => lobby.players.filter((p) => p.team === team).map(face).join('')
     msVs.innerHTML = `<div class="side">${side(mine)}</div><b>VS</b><div class="side">${side(1 - mine)}</div>`
     for (const c of cards.values()) c.classList.remove('on')
-    msHint.textContent = `Classic ${lobby.teamSize}v${lobby.teamSize} · Real players`
+    msHint.textContent = lobby.private ? `Private ${lobby.teamSize}v${lobby.teamSize} · Your party` : `Classic ${lobby.teamSize}v${lobby.teamSize} · Real players`
     document.body.classList.add('in-mapselect')
   }
   function hideMapSelect() {
@@ -297,8 +404,10 @@ export function createHubUi(h) {
 
   function renderModal(name) {
     const st = h.state()
+    const keep = card.dataset.kind === name ? cardBody.scrollTop : 0
     card.dataset.kind = name
     cardBody.innerHTML = ''
+    requestAnimationFrame(() => (cardBody.scrollTop = keep))
     if (name === 'missions') {
       cardTitle.innerHTML = `<img alt="" src="${icon('clipboard')}">Missions`
       const list = $('div', 'mlist')
@@ -327,26 +436,7 @@ export function createHubUi(h) {
         )
       cardBody.appendChild(box)
     } else if (name === 'party') {
-      cardTitle.textContent = 'Match settings'
-      const chips = (label, values, get, set) => {
-        const row = $('div', 'chips')
-        row.appendChild($('label', '', label))
-        for (const [v, text] of values) {
-          row.appendChild(
-            btn(`h-chip${get() === v ? ' on' : ''}`, text, () => {
-              click()
-              set(v)
-              renderModal('party')
-            }),
-          )
-        }
-        return row
-      }
-      cardBody.append(
-        $('p', 'sub', 'Real players only: both teams fill with Bloxity players queueing for the same mode.'),
-        chips('Mode', [[1, 'Classic 1v1'], [2, 'Classic 2v2'], [3, 'Classic 3v3']], () => opts.teamSize, (v) => (opts.teamSize = v)),
-        btn('h-btn green wide', 'Play', () => startSearch('button')),
-      )
+      renderParty()
     } else if (name === 'players') {
       cardTitle.innerHTML = `<img alt="" src="${icon('players')}">Leaderboards`
       const tabs = $('div', 'chips tabs')
@@ -413,6 +503,193 @@ export function createHubUi(h) {
     }
   }
 
+  // --- Party + match settings ---------------------------------------------------------------------
+  // Quick match (the party queues as one team) or a private match (the party's two sides).
+  function renderParty() {
+    cardTitle.innerHTML = `<img alt="" src="${icon('players')}">Party &amp; Match`
+    const party = net?.party
+    const me = myId()
+    const leader = isLeader()
+    const size = party?.members.length ?? 1
+    const online = net?.status === 'online'
+    const chips = (label, values, get, set, off = () => false) => {
+      const row = $('div', 'chips')
+      row.appendChild($('label', '', label))
+      for (const [v, text] of values) {
+        const c = btn(`h-chip${get() === v ? ' on' : ''}${off(v) ? ' off' : ''}`, text, () => {
+          if (off(v)) return
+          click()
+          set(v)
+          renderModal('party')
+        })
+        row.appendChild(c)
+      }
+      return row
+    }
+    const face = (p) => {
+      const src = /^https?:\/\//.test(p.pfp || '') ? esc(p.pfp) : portrait(TEAMS[p.team ?? 0].color, p.id === me ? 0 : 2, false)
+      return `<img alt="" src="${src}">`
+    }
+
+    // Members (with their side for a private match).
+    const box = $('div', 'pt-box')
+    if (party) {
+      const list = $('div', 'pt-list')
+      for (const p of party.members) {
+        const row = $('div', `pt-row t${p.team}`, `${face(p)}<b>${esc(p.id === me ? 'You' : p.name)}${p.id === party.leader ? ' <i title="Party leader">&#9733;</i>' : ''}</b>`)
+        const sides = $('div', 'pt-sides')
+        for (const t of [0, 1]) {
+          const mine = p.id === me || leader
+          sides.appendChild(
+            btn(`pt-side s${t}${p.team === t ? ' on' : ''}${mine ? '' : ' off'}`, TEAMS[t].name, () => {
+              if (!mine || p.team === t) return
+              click()
+              h.partySide?.(t, p.id === me ? '' : p.id)
+            }),
+          )
+        }
+        row.appendChild(sides)
+        if (leader && p.id !== me) {
+          const k = btn('pt-kick', '&times;', () => {
+            click()
+            h.partyKick?.(p.id)
+          })
+          k.title = 'Remove from party'
+          row.appendChild(k)
+        }
+        list.appendChild(row)
+      }
+      box.appendChild(list)
+      const foot = $('div', 'pt-foot', `<span>Party code <b class="pt-code">${esc(party.code)}</b></span>`)
+      foot.appendChild(
+        btn('h-btn pt-leave', 'Leave party', () => {
+          click()
+          h.partyLeave?.()
+        }),
+      )
+      box.appendChild(foot)
+    } else {
+      box.appendChild($('p', 'sub', `Invite friends to queue on the same team, or split into two sides for a private match. Friends on another server: use Bloxity's friend invite first so you land on the same server.`))
+    }
+
+    // Invite players on this server.
+    const others = (net?.roster ?? []).filter((p) => p.id && !party?.members.some((m) => m.id === p.id))
+    const inv = $('div', 'pt-invite')
+    inv.appendChild($('label', '', 'Invite players on this server'))
+    if (!online) inv.appendChild($('div', 'pt-empty', 'Parties need the game server'))
+    else if (!others.length) inv.appendChild($('div', 'pt-empty', 'Nobody else is on this server yet'))
+    else if (size >= PARTY.max) inv.appendChild($('div', 'pt-empty', `Party full (${PARTY.max} players)`))
+    else {
+      const list = $('div', 'pt-people')
+      for (const p of others.slice(0, 30)) {
+        const row = $('div', 'pt-person', `<b>${esc(p.name)}</b>${p.inMatch ? '<small>in a match</small>' : ''}`)
+        const was = Date.now() - (sent.get(p.id) ?? -Infinity) < PARTY.inviteMs
+        row.appendChild(
+          btn(`h-btn green pt-send${was ? ' off' : ''}`, was ? 'Sent' : 'Invite', (e) => {
+            if (Date.now() - (sent.get(p.id) ?? -Infinity) < PARTY.inviteMs) return
+            click()
+            sent.set(p.id, Date.now())
+            h.partyInvite?.(p.id)
+            e.currentTarget.textContent = 'Sent'
+            e.currentTarget.classList.add('off')
+          }),
+        )
+        list.appendChild(row)
+      }
+      inv.appendChild(list)
+    }
+
+    // Join by code.
+    const join = $('div', 'pt-join')
+    const input = $('input')
+    input.type = 'text'
+    input.maxLength = 8
+    input.placeholder = 'Party code'
+    input.autocomplete = 'off'
+    input.spellcheck = false
+    input.value = codeDraft
+    input.addEventListener('input', () => (codeDraft = input.value.toUpperCase().replace(/[^A-Z0-9]/g, '')))
+    input.addEventListener('keydown', (e) => {
+      e.stopPropagation() // WASD / Space must not walk the avatar
+      if (e.key === 'Enter') joinByCode()
+    })
+    const joinByCode = () => {
+      if (!codeDraft) return
+      click()
+      h.partyJoin?.(codeDraft)
+      codeDraft = ''
+      input.value = ''
+    }
+    join.append(input, btn('h-btn', 'Join', joinByCode))
+
+    // Quick match (queue) + private match.
+    const quick = $('div', 'pt-play')
+    quick.appendChild($('h3', '', 'Quick match'))
+    quick.appendChild($('p', 'sub', party ? 'Your party queues together and always plays on the same team. The rest fills with real players.' : 'Real players only: both teams fill with Bloxity players queueing for the same mode.'))
+    quick.appendChild(
+      chips('Mode', [[1, 'Classic 1v1'], [2, 'Classic 2v2'], [3, 'Classic 3v3']], () => opts.teamSize, (v) => (opts.teamSize = v), (v) => v < size),
+    )
+    quick.appendChild(leader ? btn(`h-btn green wide${size > 3 ? ' off' : ''}`, 'Play', () => startSearch('button')) : $('div', 'h-btn ghost wide', 'Your party leader starts the match'))
+
+    const priv = $('div', 'pt-play')
+    priv.appendChild($('h3', '', 'Private match'))
+    if (!party) priv.appendChild($('p', 'sub', 'Duel a friend or set up a custom 2v2 / 3v3: invite them, pick sides, start. Private matches pay no Gold Bricks and don\'t count for stats or missions.'))
+    else {
+      const blue = party.members.filter((p) => p.team === 0).length
+      const orange = size - blue
+      const even = blue === orange && blue >= 1 && blue <= 3
+      priv.appendChild($('p', 'sub', `${TEAMS[0].name} ${blue} vs ${orange} ${TEAMS[1].name}${even ? '' : ': sides must be even'}. Private matches pay no ${CURRENCY.name} and don't count for stats or missions.`))
+      priv.appendChild(leader ? btn(`h-btn gold wide${even ? '' : ' off'}`, even ? `Start private ${blue}v${blue}` : 'Even out the sides', () => even && startPrivate()) : $('div', 'h-btn ghost wide', 'Your party leader starts the match'))
+    }
+    cardBody.append(box, inv, join, quick, priv)
+  }
+
+  // Pending invites (net.state.invites) as cards with Accept / Decline; they expire on their own.
+  function drawInvites() {
+    const list = (net?.invites ?? []).filter((i) => Date.now() - i.at < PARTY.inviteMs)
+    const key = list.map((i) => i.party).join()
+    if (key === inviteKey) return
+    inviteKey = key
+    inviteBox.innerHTML = ''
+    for (const i of list) {
+      const src = /^https?:\/\//.test(i.pfp || '') ? esc(i.pfp) : portrait(TEAMS[0].color, 3, false)
+      const c = $('div', 'h-invite', `<img alt="" src="${src}"><span><b>${esc(i.name)}</b> invited you to their party</span>`)
+      const row = $('div', 'row')
+      row.append(
+        btn('h-btn green', 'Join', () => {
+          click()
+          if (mm) cancelSearch()
+          h.partyAccept?.(i.party)
+        }),
+        btn('h-btn', 'Decline', () => {
+          click()
+          h.partyDecline?.(i.party)
+        }),
+      )
+      c.appendChild(row)
+      inviteBox.appendChild(c)
+    }
+  }
+
+  // The party row next to Play: the other members' faces.
+  function drawMates() {
+    const party = net?.party
+    const me = myId()
+    const key = party ? party.members.map((p) => `${p.id}${p.team}${p.pfp}`).join() + party.leader : ''
+    if (key === partyKey) return false
+    partyKey = key
+    mates.innerHTML = ''
+    for (const p of party?.members ?? []) {
+      if (p.id === me) continue
+      const src = /^https?:\/\//.test(p.pfp || '') ? esc(p.pfp) : portrait(TEAMS[p.team].color, 2, false)
+      const f = $('div', 'h-avatar mate', `<img alt="" src="${src}">`)
+      f.title = p.name + (p.id === party.leader ? ' (leader)' : '')
+      mates.appendChild(f)
+    }
+    root.classList.toggle('partied', !!party)
+    return true
+  }
+
   function netText() {
     if (!net) return ''
     return net.status === 'online'
@@ -436,18 +713,34 @@ export function createHubUi(h) {
     cancelSearch,
     // Find another match (the end screen's Play again).
     search: () => startSearch('button'),
-    // The server's queue count: { teamSize, count, need }.
+    // The server's queue count: { teamSize, count, need }. A party member sees the ticket their
+    // leader started; count 0 = out of the queue (cancelled, maybe by another party member).
     queueStatus(q) {
-      if (!mm || !q || q.teamSize !== opts.teamSize || !(q.count > 0)) return
+      if (!q || pick) return
+      if (!(q.count > 0)) {
+        if (mm && mm.teamSize === q.teamSize) {
+          const other = inParty()
+          cancelSearch(true)
+          if (other) toast('Your party left the queue')
+        }
+        return
+      }
+      if (!mm) {
+        mm = { source: 'party', teamSize: q.teamSize, t: 0, count: q.count, need: q.need }
+        root.classList.add('searching')
+        closeModal()
+        hidePrompt()
+      }
+      mm.teamSize = q.teamSize
       mm.count = q.count
       mm.need = q.need
       drawTicket()
     },
     // Someone left the vote: this player is back in the queue.
-    requeued() {
+    requeued(teamSize = opts.teamSize) {
       hideMapSelect()
       if (mm) return
-      mm = { source: 'button', t: 0, count: 1, need: opts.teamSize * 2 }
+      mm = { source: 'button', teamSize, t: 0, count: 1, need: teamSize * 2 }
       root.classList.add('searching')
       drawTicket()
     },
@@ -455,9 +748,16 @@ export function createHubUi(h) {
       return !!(mm || pick)
     },
     closeModal,
+    openParty: () => openModal('party'),
     setNet(n) {
       net = n
+      const partyMoved = drawMates()
+      drawInvites()
       if (openName === 'players' || openName === 'settings') renderModal(openName)
+      else if (openName === 'party' && (partyMoved || !document.activeElement?.closest?.('.pt-join'))) renderModal('party')
+      // A party grew past the mode: the next queue needs a bigger team.
+      const size = n?.party?.members.length ?? 1
+      if (size > opts.teamSize && size <= 3) opts.teamSize = size
     },
     setHelp(touch) {
       help = touch
@@ -489,6 +789,7 @@ export function createHubUi(h) {
         mm.t += dt
         drawTicket()
       }
+      if (inviteBox.firstChild) drawInvites() // drops expired invites (no-op otherwise)
       if (pick) {
         pick.t -= dt
         msBar.style.transform = `scaleX(${Math.max(0, pick.t / pick.total)})`

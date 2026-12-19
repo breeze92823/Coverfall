@@ -151,6 +151,7 @@ export class Game {
     this.streak = 0
     this.giftAt = 0
     this.practice = false // Firing Range: the player alone vs targets
+    this.casual = false // a private party match: no Gold Bricks, stats, streak or missions
     this.mapId = 'yard'
     this.corpses = [] // soldiers whose gibs are still settling after a practice respawn
     this.smokes = [] // Smoke Canister clouds { x, y, z, t }
@@ -198,7 +199,7 @@ export class Game {
       const o = this.breakOwner
       if (o) {
         o.stats.blocks++
-        if (o.isPlayer && !this.practice) {
+        if (o.isPlayer && !this.practice && !this.casual) {
           this.stats.blocks++
           this.progress('blocks', 1)
         }
@@ -215,6 +216,7 @@ export class Game {
     this.opts = { ...opts }
     this.practice = !!opts.practice || !opts.online
     this.online = this.practice ? null : opts.online
+    this.casual = !!this.online?.private
     this.mapId = opts.map || 'yard'
     for (const f of this.fighters) this.disposeFighter(f)
     this.fighters = []
@@ -580,6 +582,7 @@ export class Game {
     this.state = 'menu'
     this.paused = false
     this.practice = false
+    this.casual = false
     this.preview.visible = false
     audio.setMusic('menu')
   }
@@ -612,7 +615,7 @@ export class Game {
     const win = winner != null ? winner === this.player.team : this.score[this.player.team] >= MATCH.roundsToWin
     this.bump('matches')
     if (win) this.bump('matchWins')
-    this.streak = win ? this.streak + 1 : 0
+    if (!this.casual) this.streak = win ? this.streak + 1 : 0
     if (this.streak > this.stats.bestStreak) this.stats.bestStreak = this.streak
     if (win) this.addCoins(COINS.perMatchWin, 'Match won')
     audio.fanfare(win)
@@ -630,6 +633,7 @@ export class Game {
   }
 
   addCoins(n, why) {
+    if (this.casual) return // private matches pay nothing (no farming with a friend)
     this.coins += n
     this.matchCoins += n
     this.changed()
@@ -644,6 +648,7 @@ export class Game {
   }
 
   bump(stat, n = 1) {
+    if (this.casual) return
     this.stats[stat] += n
     this.changed()
   }
@@ -737,6 +742,7 @@ export class Game {
   }
 
   progress(id, n) {
+    if (this.casual) return
     // The Firing Range only counts the kit missions (walls, TNT): targets don't shoot back.
     if (this.practice && id !== 'walls' && id !== 'tnt') return
     const m = this.missions.find((x) => x.id === id)
@@ -758,7 +764,7 @@ export class Game {
     this.time += dt
     if (this.state === 'menu' || this.state === 'waiting') return // the hub runs the lobby; online waits for round 1
     if (this.paused) return
-    if (!this.practice) this.playT += dt
+    if (!this.practice && !this.casual) this.playT += dt
     if (this.playT >= 1) {
       const s = Math.floor(this.playT)
       this.playT -= s
