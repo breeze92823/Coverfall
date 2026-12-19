@@ -185,3 +185,16 @@
     top: calc(100% - var(--safe-b) - clamp(150px, 22vh, 200px) - var(--size) / 2);
   }
 }
+
+/* Short (landscape phone) screens: a tighter thumb cluster hugging the right edge, lighter buttons. */
+@media (max-height: 520px) {
+  .touch-root { --pad: clamp(8px, 2vmin, 14px); }
+  .touch-cluster {
+    --fire: clamp(66px, 19vmin, 84px);
+    --side: clamp(40px, 11.5vmin, 50px);
+    bottom: calc(var(--safe-b) + var(--pad) + clamp(76px, 22vmin, 92px));
+  }
+  .joy-base { --size: clamp(88px, 26vmin, 120px); }
+  .touch-btn { background: rgba(10, 24, 52, 0.3); border-color: rgba(255, 255, 255, 0.4); }
+  .touch-btn.fire2 { --s: clamp(44px, 12vmin, 54px); bottom: calc(var(--safe-b) + clamp(130px, 40vmin, 170px)); }
+}

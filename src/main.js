@@ -354,6 +354,7 @@ function startMatch(opts) {
   game.startMatch(o, playerName())
   net.setStatus(true, o.practice ? 0 : o.teamSize)
   setPlaying(true)
+  hud.relayout()
   game.paused = false
   if (!touchVisible()) requestLock()
 }

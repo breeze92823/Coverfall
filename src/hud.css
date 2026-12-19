@@ -24,7 +24,7 @@ body.playing #hud .ingame { display: block; }
 .scorebar {
   position: absolute;
   top: calc(var(--safe-t) + var(--reserved-top) + 8px);
-  left: 50%;
+  left: var(--score-x, 50%);
   transform: translateX(-50%);
   display: flex;
   align-items: stretch;
@@ -237,7 +237,7 @@ body.playing #hud .ingame { display: block; }
 .killfeed .t1 { color: #ffa25a; }
 .killfeed .head { color: #ffd23f; font-size: 0.8em; }
 @keyframes slidein { from { transform: translateX(30px); opacity: 0; } }
-.toasts { position: absolute; left: 50%; top: 62%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.toasts { position: absolute; left: 50%; bottom: calc(var(--safe-b) + var(--pad) + 4px); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .toast { font-size: clamp(14px, 2.8vmin, 24px); font-weight: 700; display: flex; align-items: center; gap: 0.3em; animation: toast 1.8s ease-out forwards; }
 .toast img { height: 1.2em; }
 .toast.kill { color: #ff6b5b; font-size: clamp(16px, 3.4vmin, 30px); }
@@ -362,3 +362,23 @@ details.more summary::after { content: ' \25BE'; }
 .pausebtn i { display: block; width: 5px; height: 40%; background: #fff; border-radius: 2px; }
 .touch-ui .pausebtn { display: flex; }
 .streakline { color: #ffb347; font-weight: 700; font-size: clamp(14px, 2.6vmin, 20px); margin-top: 0.3em; }
+
+/* --- Phones / touch: keep every HUD piece on the screen edges, small and out of the view ----------- */
+.touch-ui .fps { display: none; }
+.touch-ui .killfeed .k:nth-child(n + 4) { display: none; }
+.touch-ui .killfeed .k { font-size: clamp(10px, 1.8vmin, 14px); padding: 0.2em 0.55em; }
+.touch-ui .health { font-size: clamp(14px, 2.8vmin, 22px); gap: 0.3em; }
+.touch-ui .health .bar { width: clamp(90px, 22vmin, 180px); height: 0.65em; }
+.touch-ui .hotbar .ammo { font-size: clamp(12px, 2.4vmin, 18px); }
+.touch-ui .spectate { bottom: calc(var(--safe-b) + var(--pad) + 3.2em); }
+@media (max-height: 520px) {
+  .scorebar { font-size: clamp(13px, 3.6vmin, 18px); border-width: 2px; border-radius: 11px; }
+  .banner { font-size: clamp(16px, 5vmin, 26px); padding: 0.25em 1.1em; top: calc(var(--safe-t) + var(--reserved-top) + 52px); }
+  .bigcount { font-size: clamp(44px, 14vmin, 80px); top: 42%; }
+  .hotbar .slot { width: clamp(40px, 11vmin, 54px); height: clamp(40px, 11vmin, 54px); }
+  .hotbar .wname { font-size: 15px; }
+  .toast { font-size: 13px; }
+  .toast.kill { font-size: 15px; }
+  .hint { font-size: 11px; }
+  .dmgdir .arc { width: 110px; height: 110px; }
+}

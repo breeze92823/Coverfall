@@ -123,18 +123,37 @@ export function createHud(handlers) {
   document.body.append(pause, end)
 
   // --- Reserved areas (Bloxity toolbar + chat) ---------------------------------------------
+  // The score bar stays on the top edge: it slides right past the toolbar row and only drops
+  // below it when there is no room. The chat feed under the toolbar never pushes it down.
+  let lastAreas = []
   function setReserved(areas) {
-    let top = 0
-    let leftBottom = 0
+    lastAreas = areas || []
     const w = window.innerWidth
-    for (const a of areas) {
+    const barW = scorebar.offsetWidth || 280
+    const barH = scorebar.offsetHeight || 40
+    const rightKeep = (topright.offsetWidth || 56) + 16
+    let leftBottom = 0
+    let left = 0
+    let right = w
+    let below = 0
+    for (const a of lastAreas) {
       leftBottom = Math.max(leftBottom, a.top + a.height)
-      // Anything covering the top centre pushes the score bar down.
-      if (a.top < 60 && a.left < w / 2 + 160 && a.left + a.width > w / 2 - 160) top = Math.max(top, a.top + a.height)
+      if (a.top > barH + 12) continue // under the score bar's row (the chat feed)
+      if (a.left < w / 2) left = Math.max(left, a.left + a.width)
+      else right = Math.min(right, a.left)
+      below = Math.max(below, a.top + a.height)
     }
+    const lo = left + 8 + barW / 2
+    const hi = Math.min(right, w - rightKeep) - 8 - barW / 2
+    let x = w / 2
+    let top = 0
+    if (lo > hi) top = below
+    else x = Math.min(Math.max(x, lo), hi)
+    root.style.setProperty('--score-x', `${Math.round(x)}px`)
     root.style.setProperty('--reserved-top', `${top}px`)
     root.style.setProperty('--reserved-left-bottom', `${leftBottom}px`)
   }
+  window.addEventListener('resize', () => setReserved(lastAreas))
 
   // --- State -----------------------------------------------------------------------------
   let bannerTimer = 0
@@ -215,6 +234,11 @@ export function createHud(handlers) {
         img.alt = ''
         ;(r.team === 0 ? bluePics : orangePics).appendChild(img)
       }
+      setReserved(lastAreas) // the bar's width changed
+    },
+    // Called when a match starts: the bar only has a size once it is shown.
+    relayout() {
+      setReserved(lastAreas)
     },
     setHealth(hp, max) {
       const v = Math.max(0, Math.round(hp))

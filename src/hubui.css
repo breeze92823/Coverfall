@@ -444,3 +444,26 @@ body.in-mapselect .h-mapselect { display: flex; }
   .h-fps { display: none; }
   .ms-vs { gap: 1.2em; }
 }
+
+/* --- Phones (short landscape): only edge UI, the middle of the screen stays clear --------------- */
+@media (max-height: 500px) {
+  /* Missions are one tap away on the dock (with its badge), the tips are for big screens. */
+  .h-missions, .h-top > .h-bubble, .h-bottom .h-bubble { display: none; }
+  .h-top { gap: 0.4em; }
+  .h-wallet { height: 2.2em; min-width: 8em; font-size: 1em; }
+  .h-wallet img { width: 3em; height: 3em; }
+  .h-iconbtn { width: 2.6em; height: 2.6em; min-width: 36px; min-height: 36px; }
+  .h-play { width: 9em; height: 2.7em; font-size: 1.35em; }
+  .h-dock { margin-top: 0.4em; }
+  .h-dockbtn { width: 6em; }
+  .h-dockbtn img { width: 3em; height: 3em; margin-top: -1.8em; }
+  .h-dockbtn .badge { top: -1.9em; }
+  /* Matchmaking: one slim strip under the ticket (teams beside the mode chips). */
+  .searching .h-mmguide { flex-direction: row; flex-wrap: wrap; justify-content: center; width: auto; max-width: 92vw; padding: 0.4em 0.7em; gap: 0.3em 1em; }
+  .h-mmguide .steps, .h-mmguide .leave { display: none; }
+  .h-mmguide .teams { width: auto; gap: 0.5em; }
+  .h-mmguide .tm { padding: 0.25em 0.4em; }
+  .h-ticket { padding: 0.45em 0.6em 0.45em 0.8em !important; }
+  .h-ticket .spinner { width: 1.7em; height: 1.7em; }
+}
+.touch-ui .h-fps { display: none; }
