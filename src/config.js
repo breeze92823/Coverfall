@@ -160,7 +160,13 @@ export const BODY = {
   airAccel: 14,
   friction: 12,
   jumpSpeed: 7.7, // clears 1 m crates
-  climbSpeed: 4.2,
+  climbSpeed: 5.6,
+  // Ladders made easy (body.js): you catch one from ladderReach m away, hang still when you let go
+  // instead of sliding off, and for ladderGrace s after leaving one you climb over any ledge up to
+  // ladderMantle m high (the floor edge at the top) without jumping.
+  ladderReach: 0.18,
+  ladderGrace: 0.35,
+  ladderMantle: 1.05,
   stepHeight: 0.52, // walks up one block without jumping
   maxFall: 40,
 }

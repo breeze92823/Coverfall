@@ -1097,7 +1097,8 @@ export class Game {
     c.crouch = inp.crouch
     c.sprint = inp.sprint && mz > 0.3 && !inp.crouch
     c.jump = inp.jump
-    c.climb = f.body.onLadder ? (mz > 0.2 ? 1 : mz < -0.2 ? -1 : 0) : 0
+    // On a ladder: forward or jump climbs, back or crouch goes down.
+    c.climb = f.body.onLadder ? (mz > 0.2 || inp.jump || inp.jumpHeld ? 1 : mz < -0.2 || inp.crouch ? -1 : 0) : 0
     const gun = f.kit.gun
     f.ads = inp.ads && f.slot === 0 && f.reloadT <= 0 && !c.sprint
     if (f.ads !== this.wasAds) {

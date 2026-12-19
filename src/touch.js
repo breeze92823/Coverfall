@@ -12,7 +12,7 @@
 // Weapon slots are the HUD hotbar itself (tap a slot).
 import './touch.css'
 import { COARSE_POINTER, TOUCH } from './config.js'
-import { inputState, setTouchAds, setTouchCrouch, setTouchMove } from './input.js'
+import { inputState, setTouchAds, setTouchCrouch, setTouchMove, setTouchJump } from './input.js'
 
 const ICONS = {
   fire: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg>',
@@ -262,9 +262,15 @@ export function installTouch() {
   const cluster = el('div', 'touch-cluster')
   cluster.append(
     fire,
-    button('jump', ICONS.jump, () => {
-      inputState.jump = true
-    }),
+    button(
+      'jump',
+      ICONS.jump,
+      () => {
+        inputState.jump = true
+        setTouchJump(true)
+      },
+      () => setTouchJump(false),
+    ),
     aimBtn,
     button('reload', ICONS.reload, () => {
       inputState.reload = true
@@ -295,6 +301,7 @@ export function installTouch() {
     reset()
     setTouchMove(0, 0, false)
     inputState.fire = false
+    setTouchJump(false)
   }
 
   setVisible(COARSE_POINTER)

@@ -61,8 +61,9 @@ jobs:
         # GameAnalytics keys (src/analytics.js); unset = analytics off. The SDK ships both keys in
         # the client bundle by design, so a repo variable is fine for either.
         env:
-          VITE_GA_GAME_KEY: ${{ vars.GA_GAME_KEY || secrets.GA_GAME_KEY }}
-          VITE_GA_SECRET_KEY: ${{ vars.GA_SECRET_KEY || secrets.GA_SECRET_KEY }}
+          # Either name works, as a variable or a secret (VITE_GA_* is what the repo has).
+          VITE_GA_GAME_KEY: ${{ secrets.VITE_GA_GAME_KEY || vars.VITE_GA_GAME_KEY || secrets.GA_GAME_KEY || vars.GA_GAME_KEY }}
+          VITE_GA_SECRET_KEY: ${{ secrets.VITE_GA_SECRET_KEY || vars.VITE_GA_SECRET_KEY || secrets.GA_SECRET_KEY || vars.GA_SECRET_KEY }}
 
       - name: Zip build
         run: cd dist && zip -r ../build.zip . && cd ..

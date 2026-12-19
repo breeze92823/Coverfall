@@ -205,8 +205,13 @@ function buildDemolition({ fill, carve, container }) {
   // Ladders start half a metre up (still climbable from the deck) so they never hold a floor up.
   fill(16, 0.5, 10.5, 17, 4, 11, B.LADDER) // deck -> first floor
   fill(20, 4, 11.5, 21, 8, 12, B.LADDER) // first floor landing -> second floor
-  // Ground floor: half-built block walls that stop short of the slab (they hold nothing up).
-  fill(15, 0, 21.5, 22, 1, 22, B.BLOCKWALL)
+  // Block walls behind the ladders so forward climbs instead of walking through. Like the ladders
+  // they start 0.5 m up, so a ladder + wall never holds a floor up.
+  fill(16, 0.5, 11, 17, 3, 11.5, B.BLOCKWALL)
+  fill(20, 4, 12, 21, 7, 12.5, B.BLOCKWALL)
+  // Ground floor: half-built block walls that stop short of the slab and the columns (they hold
+  // nothing up).
+  fill(15.5, 0, 21.5, 21.5, 1, 22, B.BLOCKWALL) // clear of the columns (or it would brace them)
   carve(18, 0, 21.5, 19, 1, 22)
   fill(14.5, 0, 14, 15, 3, 19, B.BLOCKWALL)
   carve(14.5, 1, 15.5, 15, 2, 17.5) // window opening
@@ -225,9 +230,10 @@ function buildDemolition({ fill, carve, container }) {
   columns(25, 34, 12, 22, 4)
   fill(25, 3.5, 11, 34, 4, 22, B.SLAB)
   fill(31, 0.5, 10.5, 32, 4, 11, B.LADDER)
+  fill(31, 0.5, 11, 32, 3, 11.5, B.BLOCKWALL)
   fill(23, 3.5, 15, 24.5, 4, 17, B.PLANK) // plank ledge toward the east wing (a short hop: not a support)
-  fill(25, 0, 21.5, 29, 2, 22, B.BLOCKWALL)
-  fill(33.5, 0, 13, 34, 1, 21, B.BLOCKWALL)
+  fill(26.5, 0, 21.5, 29, 2, 22, B.BLOCKWALL) // ground-floor walls keep clear of the columns
+  fill(33.5, 0, 13.5, 34, 1, 20.5, B.BLOCKWALL)
   fill(25, 4, 21.5, 34, 5, 22, B.GUARD)
   fill(33.5, 4, 12, 34, 5, 21.5, B.GUARD)
   fill(27, 4, 13, 30, 5.5, 15, B.REDBRICK) // pallet stacks (cover up top, more weight to drop)
@@ -237,7 +243,8 @@ function buildDemolition({ fill, carve, container }) {
   // --- Scaffold tower: three plank lifts on six thin poles ------------------------------------------
   for (const x of [1.5, 5.5]) for (const z of [13, 16, 19.5]) fill(x, 0, z, x + 0.5, 10, z + 0.5, B.SCAFF)
   for (const y of [2.5, 5.5, 8.5]) fill(1.5, y, 13, 6, y + 0.5, 20, B.PLANK)
-  fill(6, 0.5, 16.5, 6.5, 9, 17, B.LADDER)
+  fill(6, 0.5, 17, 6.5, 9, 17.5, B.LADDER) // clear of the pole, whose top sticks out above the deck
+  fill(5.5, 0.5, 17, 6, 9, 17.5, B.SCAFF) // brace behind the ladder (off the deck: not a support)
   fill(1.5, 9, 19.5, 6, 10, 20, B.GUARD)
   fill(1.5, 9, 13, 6, 10, 13.5, B.GUARD)
   fill(1.5, 9, 13.5, 2, 10, 19.5, B.GUARD)

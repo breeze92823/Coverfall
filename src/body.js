@@ -17,6 +17,7 @@ export class Body {
     this.crouched = false
     this.grounded = false
     this.onLadder = false
+    this.offLadderT = 99 // s since the body last touched a ladder
     this.stepOffset = 0 // eye smoothing after a step-up, decays to 0
     this.fallSpeed = 0 // last landing speed, for landing effects
     this.landed = false
@@ -30,6 +31,7 @@ export class Body {
     this.crouched = false
     this.height = BODY.height
     this.stepOffset = 0
+    this.offLadderT = 99
   }
 
   overlaps(x, y, z, h = this.height) {
@@ -48,7 +50,9 @@ export class Body {
   step(dt, wishX, wishZ, jump, climb = 0) {
     const r = this.half
     const w = this.world
-    this.onLadder = w.boxHasType(this.pos.x - r, this.pos.y + 0.1, this.pos.z - r, this.pos.x + r, this.pos.y + this.height * 0.9, this.pos.z + r, B.LADDER)
+    const g = r + BODY.ladderReach // grab a ladder a little before standing inside it
+    this.onLadder = w.boxHasType(this.pos.x - g, this.pos.y + 0.1, this.pos.z - g, this.pos.x + g, this.pos.y + this.height * 0.9, this.pos.z + g, B.LADDER)
+    this.offLadderT = this.onLadder ? 0 : this.offLadderT + dt
 
     // Horizontal acceleration toward the wish velocity.
     const accel = this.grounded ? BODY.accel : BODY.airAccel
@@ -67,16 +71,18 @@ export class Body {
     if (this.onLadder && climb !== 0) {
       this.vel.y = climb * BODY.climbSpeed
     } else if (this.onLadder && !this.grounded) {
-      this.vel.y = Math.max(this.vel.y - 30 * dt, -2) // slide slowly
+      this.vel.y = 0 // hang on: no input keeps you where you are
     } else {
       this.vel.y = Math.max(this.vel.y + BODY.gravity * dt, -BODY.maxFall)
     }
-    if (jump && (this.grounded || this.onLadder)) {
+    if (jump && (this.grounded || (this.onLadder && climb === 0))) { // on a ladder, jump climbs (game.js)
       this.vel.y = BODY.jumpSpeed
       this.grounded = false
     }
 
     const wasGrounded = this.grounded
+    // Just off the top of a ladder: step over the floor edge as if walking up a stair.
+    const canStep = wasGrounded || this.offLadderT < BODY.ladderGrace
     const vyBefore = this.vel.y
     this.grounded = false
     this.landed = false
@@ -86,8 +92,8 @@ export class Body {
     const dz = this.vel.z * dt
     const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy), Math.abs(dz)) / MAX_SUB))
     for (let s = 0; s < steps; s++) {
-      this.moveX(dx / steps, wasGrounded)
-      this.moveZ(dz / steps, wasGrounded)
+      this.moveX(dx / steps, canStep)
+      this.moveZ(dz / steps, canStep)
       this.moveY(dy / steps)
     }
     if (this.grounded && !wasGrounded) {
@@ -134,17 +140,20 @@ export class Body {
     this.vel.z = 0
   }
 
-  // Walk up a single block: the new spot one step higher must be free.
+  // Walk up a single block: the new spot one step higher must be free. Coming off a ladder the
+  // body may climb a little higher (BODY.ladderMantle) to get over the floor edge at the top.
   tryStep(x, z) {
     const p = this.pos
-    const top = Math.floor(p.y / S) * S + S // top of the block in front
+    const max = this.offLadderT < BODY.ladderGrace ? BODY.ladderMantle : BODY.stepHeight
+    let top = Math.floor(p.y / S) * S + S // top of the block in front
+    while (top - p.y <= max && this.overlaps(x, top + EPS, z)) top += S
     const rise = top - p.y
-    if (rise <= 0 || rise > BODY.stepHeight) return false
-    if (this.overlaps(x, top + EPS, z)) return false
+    if (rise <= 0 || rise > max) return false
     if (this.overlaps(p.x, top + EPS, p.z)) return false // head bump above us
     p.x = x
     p.z = z
     p.y = top + EPS
+    if (this.vel.y > 0) this.vel.y = 0 // off a ladder: land on the floor instead of hopping
     this.stepOffset -= rise
     this.grounded = true
     return true

@@ -11,6 +11,7 @@ export const inputState = {
   firePressed: false, // edge
   ads: false, // held (mouse) or toggled (touch)
   jump: false, // edge
+  jumpHeld: false, // held (Space or the touch JUMP button): keeps climbing a ladder
   reload: false, // edge
   slot: -1, // edge: 0..2
   cycle: 0, // edge: wheel +1 / -1
@@ -122,6 +123,12 @@ function recomputeMove() {
   inputState.move.z = Math.max(-1, Math.min(1, z + touch.z))
   inputState.sprint = held.has('ShiftLeft') || held.has('ShiftRight') || inputState.touchSprint
   inputState.crouch = held.has('KeyC') || held.has('ControlLeft') || touchCrouch
+  inputState.jumpHeld = held.has('Space') || touchJump
+}
+let touchJump = false
+export function setTouchJump(on) {
+  touchJump = on
+  recomputeMove()
 }
 let touchCrouch = false
 export function setTouchCrouch(on) {
